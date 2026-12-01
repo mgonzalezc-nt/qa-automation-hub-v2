@@ -1544,6 +1544,8 @@
       <button class="chip-btn" id="chip-cron" onclick="setQuickFilter('cron')">⏰ Con cron activo</button>
       <button class="chip-btn" id="chip-evidences" onclick="setQuickFilter('evidences')">🖼️ Con evidencias</button>
       <button class="chip-btn" id="chip-failed" onclick="setQuickFilter('failed')">⚠️ Fallidos</button>
+      <button class="chip-btn" id="chip-results" onclick="setQuickFilter('results')">✓ Finalizados</button>
+      <button class="chip-btn" id="chip-priority" onclick="setQuickFilter('priority')">★ Destacados</button>
 
       <div class="batch-actions">
         <button class="btn-sec" onclick="runFilteredGroupBatch()" id="btnRunGroupBatch">▶ Ejecutar visibles (<span id="visibleCountLabel">0</span>)</button>
@@ -1609,6 +1611,7 @@
     let currentlyRenderedProjects = [];
     let selectedProjectsSet = new Set();
     let quickFilterMode = 'all';
+    let homePriorityProjectNames = new Set();
     let runningStartTimestamps = {};
     let attachedFilesArray = [];
     let currentTestPlanCases = [];
@@ -1796,12 +1799,16 @@
     // Activa un filtro rápido y vuelve a aplicar los filtros del panel.
     function setQuickFilter(mode) {
       quickFilterMode = mode;
-      ['all', 'cron', 'evidences', 'failed'].forEach(m => {
+      ['all', 'cron', 'evidences', 'failed', 'results', 'priority'].forEach(m => {
         const btn = document.getElementById(`chip-${m}`);
         if (btn) btn.classList.toggle('active', m === mode);
       });
       applyFilters();
     }
+
+    window.setHomePriorityProjectNames = names => {
+      homePriorityProjectNames = new Set(Array.isArray(names) ? names : []);
+    };
 
     // Combina búsqueda, estado, grupo y filtro rápido antes de renderizar.
     function applyFilters() {
@@ -1818,6 +1825,8 @@
         if (quickFilterMode === 'cron') matchQuick = Boolean(auto.enabled && auto.cron);
         else if (quickFilterMode === 'evidences') matchQuick = (auto.evidences || []).length > 0;
         else if (quickFilterMode === 'failed') matchQuick = auto.status === 'FAILED';
+        else if (quickFilterMode === 'results') matchQuick = auto.status === 'PASS' || auto.status === 'FAILED';
+        else if (quickFilterMode === 'priority') matchQuick = homePriorityProjectNames.has(auto.name);
 
         return matchSearch && matchStatus && matchGroup && matchQuick;
       });

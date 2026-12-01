@@ -12,8 +12,7 @@
     jiraCreds: null,
     pickerIssues: [],
     generationMetadata: null,
-    testPlanFilters: { search: '', status: '', project: '' },
-    testPlanFilters: { search: '', status: '', project: '' }
+    testPlanFilters: { search: '', status: '', project: '', casePresence: '' }
   };
 
   // Escapa texto antes de insertarlo en el HTML generado.
@@ -596,6 +595,19 @@
         box-shadow: 0 8px 22px rgba(8, 15, 32, 0.055);
       }
       .home-metric-card[hidden] { display: none; }
+      .home-metric-card.is-navigable {
+        cursor: pointer;
+        transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+      }
+      .home-metric-card.is-navigable:hover {
+        transform: translateY(-2px);
+        border-color: color-mix(in srgb, var(--metric-accent) 42%, var(--border));
+        box-shadow: 0 12px 26px rgba(8, 15, 32, 0.11);
+      }
+      .home-metric-card.is-navigable:focus-visible {
+        outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
+        outline-offset: 3px;
+      }
       .home-metric-automation {
         grid-column: span 2;
         --metric-accent: var(--primary);
@@ -1002,7 +1014,7 @@
       }
       .tp-list-filters {
         display: grid;
-        grid-template-columns: minmax(220px, 2fr) minmax(150px, 1fr) minmax(160px, 1fr) auto;
+        grid-template-columns: minmax(220px, 2fr) minmax(135px, 1fr) minmax(150px, 1fr) minmax(145px, 1fr) auto;
         align-items: end;
         gap: 12px;
         padding: 16px;
@@ -1037,6 +1049,31 @@
         min-height: 42px; color: var(--muted); font-size: 0.75rem; white-space: nowrap;
       }
       .tp-filter-result strong { color: var(--text); }
+      .tp-learning-view { display: flex; flex-direction: column; gap: 14px; }
+      .tp-learning-heading {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 14px; flex-wrap: wrap;
+      }
+      .tp-learning-heading h2 { margin: 0; font-size: 1.15rem; }
+      .tp-learning-heading p { margin: 4px 0 0; color: var(--muted); font-size: 0.8rem; }
+      .tp-learning-grid {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px;
+      }
+      .tp-learning-card {
+        min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 14px;
+        background: var(--surface); box-shadow: 0 6px 18px rgba(8, 15, 32, 0.05);
+      }
+      .tp-learning-card header {
+        display: flex; align-items: flex-start; justify-content: space-between;
+        gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+      }
+      .tp-learning-card h3 { margin: 0; font-size: 0.9rem; }
+      .tp-learning-card p { margin: 8px 0 0; color: var(--muted); font-size: 0.77rem; line-height: 1.5; }
+      .tp-learning-card-meta { color: var(--muted); font-size: 0.7rem; text-align: right; }
+      .tp-learning-cases { margin: 10px 0 0; padding-left: 18px; color: var(--text); font-size: 0.75rem; }
+      .tp-learning-cases li + li { margin-top: 4px; }
+      .tp-learning-empty,
+      .tp-learning-error { padding: 22px; border: 1px dashed var(--border); border-radius: 14px; color: var(--muted); }
       .tp-clear-filters {
         padding: 5px 8px; border: 0; background: transparent; color: var(--primary);
         font: inherit; font-size: 0.72rem; cursor: pointer;
@@ -1840,6 +1877,11 @@
         #testPlansDashboardView .tp-filter-search-field { grid-column: 1 / -1; }
         #testPlansDashboardView .tp-filter-result { justify-content: space-between; }
       }
+      @media (min-width: 761px) and (max-width: 1100px) {
+        #testPlansDashboardView .tp-list-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        #testPlansDashboardView .tp-filter-search-field { grid-column: 1 / -1; }
+        #testPlansDashboardView .tp-filter-result { justify-content: flex-end; }
+      }
       @media (max-width: 480px) {
         .home-dashboard-grid {
           grid-template-columns: 1fr;
@@ -1853,6 +1895,10 @@
         .home-card-picker-options { grid-template-columns: 1fr; }
         #testPlansDashboardView .tp-list-filters { grid-template-columns: 1fr; }
         #testPlansDashboardView .tp-filter-search-field { grid-column: auto; }
+      }
+      @media (max-width: 480px) {
+        .tp-learning-heading { align-items: flex-start; flex-direction: column; }
+        .tp-learning-heading button { width: 100%; }
       }
       @media (min-width: 761px) and (max-width: 1100px) {
         .home-dashboard-grid {
@@ -2176,6 +2222,9 @@
         return bLastRun - aLastRun || String(a.name).localeCompare(String(b.name));
       })
       .slice(0, 3);
+    if (typeof window.setHomePriorityProjectNames === 'function') {
+      window.setHomePriorityProjectNames(featuredProjects.map(project => project.name));
+    }
     const projectStatusLabels = { RUNNING: 'En curso', PASS: 'Correcto', FAILED: 'Fallido', IDLE: 'Pendiente' };
     const featuredProjectsHtml = featuredProjects.length
       ? featuredProjects.map(project => {
@@ -2469,6 +2518,7 @@
     applyHomeCardOrder(selectedHomeCardOrder);
     applyHomeCardSelection(selectedHomeCardIds);
     let draggedHomeCard = null;
+    let suppressCardNavigationUntil = 0;
     [...grid.querySelectorAll('[data-home-card]')].forEach(card => {
       const handle = document.createElement('button');
       const title = card.querySelector('.home-metric-heading h3')?.textContent?.trim() || 'tarjeta';
@@ -2496,6 +2546,7 @@
       });
       handle.addEventListener('dragstart', event => {
         draggedHomeCard = card;
+        suppressCardNavigationUntil = Date.now() + 700;
         card.classList.add('is-dragging');
         if (event.dataTransfer) {
           event.dataTransfer.effectAllowed = 'move';
@@ -2532,6 +2583,87 @@
         card.classList.remove('is-drop-target');
         persistHomeCardOrder();
         announceCardPosition(draggedCard);
+      });
+    });
+    const navigateHomeCard = async cardId => {
+      try {
+        const automationFilters = {
+          automation: { quickFilter: 'all' },
+          passRate: { quickFilter: 'results' },
+          evidence: { quickFilter: 'evidences' },
+          activity: { quickFilter: 'priority' },
+          running: { status: 'RUNNING', quickFilter: 'all' },
+          failed: { status: 'FAILED', quickFilter: 'all' },
+          idle: { status: 'IDLE', quickFilter: 'all' },
+          groups: { quickFilter: 'all', focusGroup: true }
+        };
+        if (automationFilters[cardId]) {
+          if (typeof window.switchMainDashboardView !== 'function') {
+            throw new Error('No está disponible la pestaña de Automatizaciones.');
+          }
+          await window.switchMainDashboardView('automations');
+          const searchInput = document.getElementById('searchInput');
+          const statusFilter = document.getElementById('statusFilter');
+          const groupFilter = document.getElementById('groupFilter');
+          if (!searchInput || !statusFilter || !groupFilter || typeof window.setQuickFilter !== 'function') {
+            throw new Error('No se pudieron preparar los filtros de Automatizaciones.');
+          }
+          searchInput.value = '';
+          statusFilter.value = automationFilters[cardId].status || '';
+          groupFilter.value = '';
+          if (cardId === 'activity' && typeof window.setHomePriorityProjectNames === 'function') {
+            window.setHomePriorityProjectNames(featuredProjects.map(project => project.name));
+          }
+          window.setQuickFilter(automationFilters[cardId].quickFilter);
+          if (automationFilters[cardId].focusGroup) groupFilter.focus();
+          return;
+        }
+
+        if (typeof window.switchMainDashboardView !== 'function') {
+          throw new Error('No está disponible la pestaña de Test Plans.');
+        }
+        await window.switchMainDashboardView('test-plans');
+        if (cardId === 'learning') {
+          if (typeof window.loadTestPlanLearningDashboard !== 'function') {
+            throw new Error('No está disponible el historial de aprendizaje de Copilot.');
+          }
+          await window.loadTestPlanLearningDashboard();
+          return;
+        }
+        const searchInput = document.getElementById('tpFilterSearch');
+        const statusFilter = document.getElementById('tpFilterStatus');
+        const projectFilter = document.getElementById('tpFilterProject');
+        const casesFilter = document.getElementById('tpFilterCases');
+        if (!searchInput || !statusFilter || !projectFilter || !casesFilter ||
+          typeof window.applyTestPlanFilters !== 'function') {
+          throw new Error('No se pudieron preparar los filtros de Test Plans.');
+        }
+        searchInput.value = '';
+        statusFilter.value = cardId === 'drafts' ? 'draft' : '';
+        projectFilter.value = '';
+        casesFilter.value = cardId === 'cases' ? 'with-cases' : '';
+        window.applyTestPlanFilters();
+      } catch (error) {
+        console.error(`[QA-FORGE] No se pudo abrir la tarjeta ${cardId}:`, error);
+        notify(`No se pudieron abrir los datos de esta tarjeta: ${error.message}`, 'error');
+      }
+    };
+    [...grid.querySelectorAll('[data-home-card]')].forEach(card => {
+      const cardId = card.getAttribute('data-home-card');
+      const title = card.querySelector('.home-metric-heading h3')?.textContent?.trim() || 'tarjeta';
+      card.classList.add('is-navigable');
+      card.setAttribute('role', 'link');
+      card.setAttribute('tabindex', '0');
+      card.setAttribute('aria-label', `Ver ${title} en su pestaña con los datos filtrados.`);
+      card.addEventListener('click', event => {
+        if (event.target instanceof Element && event.target.closest('button')) return;
+        if (draggedHomeCard || Date.now() < suppressCardNavigationUntil) return;
+        void navigateHomeCard(cardId);
+      });
+      card.addEventListener('keydown', event => {
+        if (event.target !== card || !['Enter', ' '].includes(event.key)) return;
+        event.preventDefault();
+        void navigateHomeCard(cardId);
       });
     });
     customizeButton.addEventListener('click', () => {
@@ -2587,6 +2719,67 @@
 
   window.loadTestPlansDashboard = loadTestPlansDashboard;
 
+  // Muestra los ejemplos aprobados que alimentan el aprendizaje de Copilot.
+  window.loadTestPlanLearningDashboard = async function () {
+    const container = ensureContainerDom();
+    container.innerHTML = '<div class="tp-panel" style="color:var(--muted);">Cargando ejemplos de aprendizaje...</div>';
+
+    try {
+      const response = await fetch('/api/test-plans/learning');
+      const data = await response.json();
+      if (!response.ok || data.ok === false) {
+        throw new Error(data.error || `Error HTTP ${response.status} cargando ejemplos de aprendizaje`);
+      }
+      const examples = Array.isArray(data.examples) ? data.examples : [];
+      const examplesHtml = examples.map(example => {
+        const approved = example.approvedFinal || {};
+        const cases = Array.isArray(approved.testCases) ? approved.testCases : [];
+        const createdAt = example.createdAt ? new Date(example.createdAt) : null;
+        const createdAtLabel = createdAt && Number.isFinite(createdAt.getTime())
+          ? createdAt.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
+          : 'Fecha no disponible';
+        const project = example.sourceProjectKey || example.projectKey || 'Proyecto sin identificar';
+        const title = approved.testPlanTitle || `Ejemplo ${example.pbiKey || ''}`.trim();
+        return `
+          <article class="tp-learning-card">
+            <header>
+              <h3>${esc(title)}</h3>
+              <div class="tp-learning-card-meta">${esc(project)}<br>${esc(createdAtLabel)}</div>
+            </header>
+            <p>${esc(approved.description || 'Sin descripción disponible.')}</p>
+            ${cases.length
+              ? `<ul class="tp-learning-cases">${cases.slice(0, 4).map(testCase => `<li>${esc(testCase.tcName || 'Test Case sin título')}</li>`).join('')}</ul>`
+              : '<p>Este ejemplo no contiene Test Cases.</p>'}
+          </article>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="tp-learning-view">
+          <header class="tp-learning-heading">
+            <div>
+              <h2>Aprendizaje Copilot</h2>
+              <p>${examples.length} ejemplos aprobados que pueden orientar futuras generaciones.</p>
+            </div>
+            <button type="button" class="btn-sec" onclick="window.loadTestPlansDashboard()">Volver a Test Plans</button>
+          </header>
+          ${examples.length
+            ? `<div class="tp-learning-grid">${examplesHtml}</div>`
+            : '<div class="tp-learning-empty">Aún no hay ejemplos de aprendizaje guardados.</div>'}
+        </div>
+      `;
+    } catch (error) {
+      console.error('[QA-FORGE] No se pudieron cargar los ejemplos de aprendizaje:', error);
+      container.innerHTML = `
+        <div class="tp-learning-error" role="alert">
+          <p>No se pudieron cargar los ejemplos de aprendizaje: ${esc(error.message)}</p>
+          <button type="button" class="btn-sec" onclick="window.loadTestPlanLearningDashboard()">Reintentar</button>
+          <button type="button" class="btn-sec" onclick="window.loadTestPlansDashboard()">Volver a Test Plans</button>
+        </div>
+      `;
+    }
+  };
+
   // Determina el proyecto Jira de origen de un plan.
   function getPlanSourceProject(plan) {
     const project = plan.sourceProjectKey ||
@@ -2602,7 +2795,8 @@
     tpState.testPlanFilters = {
       search: document.getElementById('tpFilterSearch')?.value || '',
       status: document.getElementById('tpFilterStatus')?.value || '',
-      project: document.getElementById('tpFilterProject')?.value || ''
+      project: document.getElementById('tpFilterProject')?.value || '',
+      casePresence: document.getElementById('tpFilterCases')?.value || ''
     };
 
     const query = tpState.testPlanFilters.search.trim().toLocaleLowerCase();
@@ -2615,7 +2809,11 @@
         row.dataset.status === tpState.testPlanFilters.status;
       const matchesProject = !tpState.testPlanFilters.project ||
         row.dataset.project === tpState.testPlanFilters.project;
-      row.hidden = !(matchesSearch && matchesStatus && matchesProject);
+      const matchesCases = !tpState.testPlanFilters.casePresence ||
+        (tpState.testPlanFilters.casePresence === 'with-cases'
+          ? Number(row.dataset.caseCount) > 0
+          : Number(row.dataset.caseCount) === 0);
+      row.hidden = !(matchesSearch && matchesStatus && matchesProject && matchesCases);
       if (!row.hidden) visibleCount++;
     });
 
@@ -2632,7 +2830,8 @@
       clearButton.disabled = !(
         tpState.testPlanFilters.search ||
         tpState.testPlanFilters.status ||
-        tpState.testPlanFilters.project
+        tpState.testPlanFilters.project ||
+        tpState.testPlanFilters.casePresence
       );
     }
   };
@@ -2642,9 +2841,11 @@
     const searchInput = document.getElementById('tpFilterSearch');
     const statusSelect = document.getElementById('tpFilterStatus');
     const projectSelect = document.getElementById('tpFilterProject');
+    const casesSelect = document.getElementById('tpFilterCases');
     if (searchInput) searchInput.value = '';
     if (statusSelect) statusSelect.value = '';
     if (projectSelect) projectSelect.value = '';
+    if (casesSelect) casesSelect.value = '';
     window.applyTestPlanFilters();
     searchInput?.focus();
   };
@@ -2682,7 +2883,7 @@
           ].filter(Boolean).join(' ').toLocaleLowerCase();
 
           return `
-            <tr class="tp-list-row" data-search="${esc(searchableText)}" data-status="${sent ? 'sent' : 'draft'}" data-project="${esc(getPlanSourceProject(plan))}" onclick="window.openTestPlanModal('${esc(plan.id)}')">
+            <tr class="tp-list-row" data-search="${esc(searchableText)}" data-status="${sent ? 'sent' : 'draft'}" data-project="${esc(getPlanSourceProject(plan))}" data-case-count="${tcCount}" onclick="window.openTestPlanModal('${esc(plan.id)}')">
               <td>
                 <strong>${esc(plan.testPlanTitle)}</strong>
                 ${jiraKey ? `<div style="font-size:0.74rem; color:var(--pass); margin-top:2px;">Jira: ${esc(jiraKey)}</div>` : ''}
@@ -2733,6 +2934,14 @@
           <select id="tpFilterProject" class="tp-filter-control" onchange="window.applyTestPlanFilters()">
             <option value="">Todos los proyectos</option>
             ${projectOptions}
+          </select>
+        </div>
+        <div class="tp-filter-field">
+          <label for="tpFilterCases">Test Cases</label>
+          <select id="tpFilterCases" class="tp-filter-control" onchange="window.applyTestPlanFilters()">
+            <option value="" ${tpState.testPlanFilters.casePresence === '' ? 'selected' : ''}>Todos</option>
+            <option value="with-cases" ${tpState.testPlanFilters.casePresence === 'with-cases' ? 'selected' : ''}>Con casos</option>
+            <option value="without-cases" ${tpState.testPlanFilters.casePresence === 'without-cases' ? 'selected' : ''}>Sin casos</option>
           </select>
         </div>
         <div class="tp-filter-result">
