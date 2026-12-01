@@ -23,6 +23,7 @@ const roleLabels: Record<UserRole, string> = {
 export function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -35,7 +36,7 @@ export function LoginScreen() {
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
+        body: JSON.stringify({ email, password, rememberMe })
       });
       const result = await response.json();
       if (!response.ok || !result.ok) throw new Error(result.error || 'No se pudo iniciar sesión.');
@@ -77,6 +78,15 @@ export function LoginScreen() {
               onChange={event => setPassword(event.target.value)}
             />
           </label>
+          <label className="qa-auth-remember">
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={event => setRememberMe(event.target.checked)}
+            />
+            Recordarme en este dispositivo durante 30 días
+          </label>
+          <p className="qa-auth-remember-note">QA Forge no guarda tu contraseña; puedes usar el gestor de contraseñas del navegador.</p>
           {error && <p className="qa-auth-error" role="alert">{error}</p>}
           <button type="submit" disabled={submitting}>
             {submitting ? 'Validando…' : 'Entrar'}

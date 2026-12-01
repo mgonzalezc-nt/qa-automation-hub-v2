@@ -43,7 +43,7 @@ export default async function HomePage() {
       <style dangerouslySetInnerHTML={{ __html: styles }} />
       <main id="legacy-dashboard" dangerouslySetInnerHTML={{ __html: markup }} />
       <AccountControls user={user} />
-      <LegacyScripts inlineScript={inlineScript} />
+      <LegacyScripts inlineScript={inlineScript} userId={user.id} />
     </>
   );
 }

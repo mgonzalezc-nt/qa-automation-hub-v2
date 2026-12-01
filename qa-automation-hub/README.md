@@ -120,13 +120,22 @@ que ya estén en la base.
 Los roles disponibles son `admin` (gestiona cuentas), `operator` (usa y modifica
 la aplicación) y `viewer` (solo lectura). Las rutas API y las evidencias
 requieren sesión; las contraseñas se almacenan con scrypt y las sesiones usan
-cookies `HttpOnly`.
+cookies `HttpOnly`. En el acceso se puede activar “Recordarme” para mantener la
+sesión hasta 30 días; sin esa opción, vence a las 8 horas. QA Forge no almacena
+contraseñas en el navegador; el autocompletado depende del gestor de contraseñas
+del navegador.
 
 Copia `.env.example` a `.env.local` y configura allí las credenciales de Jira y
 el proxy corporativo si son necesarios. No guardes tokens en el código ni los
 devuelvas al navegador. El binario `copilot` debe estar instalado, autenticado
 y accesible en el `PATH` del proceso Node.js. `COPILOT_MODEL` permite elegir el
 modelo (por defecto `auto`).
+
+El formulario de generación de Test Plans carga desde Jira los componentes,
+versiones, épicas e incidencias del proyecto `QAS`, además de los usuarios
+asignables. La cuenta configurada debe poder consultar el proyecto y sus
+incidencias; los usuarios se limitan a los asignables que Jira devuelve. Las
+fuentes complementarias admiten URL o archivos adjuntos de hasta 10 MB.
 
 Confluence aporta contexto de aplicación; la PBI de Jira sigue siendo siempre la
 fuente de requisitos para generar el TP y los TC. Para cargar los proyectos hijos

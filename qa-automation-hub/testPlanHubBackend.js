@@ -1358,6 +1358,77 @@ Devuelve exclusivamente este JSON:
   }
 }
 
+function normalizeQasGenerationMetadata({
+  qasProduct = null,
+  qasScope = null,
+  qasIssue = null,
+  originPbiKey = '',
+  responsible = null
+} = {}) {
+  const product = qasProduct && typeof qasProduct === 'object'
+    ? {
+        id: String(qasProduct.id || '').trim(),
+        name: String(qasProduct.name || '').trim().slice(0, 160)
+      }
+    : null;
+  const scope = qasScope && typeof qasScope === 'object'
+    ? {
+        type: String(qasScope.type || '').trim(),
+        id: String(qasScope.id || '').trim(),
+        name: String(qasScope.name || '').trim().slice(0, 160)
+      }
+    : null;
+  const issue = qasIssue && typeof qasIssue === 'object'
+    ? {
+        key: String(qasIssue.key || '').trim().toUpperCase(),
+        summary: String(qasIssue.summary || '').trim().slice(0, 250)
+      }
+    : null;
+  const cleanOriginPbiKey = String(originPbiKey || '').trim().toUpperCase();
+  const cleanResponsible = responsible && typeof responsible === 'object'
+    ? {
+        id: String(responsible.id || '').trim().slice(0, 255),
+        displayName: String(responsible.displayName || '').trim().slice(0, 200)
+      }
+    : null;
+  const hasProduct = Boolean(product?.id || product?.name);
+  const hasScope = Boolean(scope?.type || scope?.id || scope?.name);
+  const hasIssue = Boolean(issue?.key || issue?.summary);
+
+  if (hasProduct && (!/^\d+$/.test(product.id) || !product.name)) {
+    throw new Error('El componente seleccionado de QAS no es válido.');
+  }
+  if (hasScope && (!scope.name || !(
+    (scope.type === 'version' && /^\d+$/.test(scope.id)) ||
+    (scope.type === 'epic' && /^QAS-\d+$/.test(scope.id.toUpperCase()))
+  ))) {
+    throw new Error('La versión o épica seleccionada de QAS no es válida.');
+  }
+  if (hasIssue && !/^QAS-\d+$/.test(issue.key)) {
+    throw new Error('La incidencia seleccionada debe pertenecer al proyecto QAS.');
+  }
+  if (hasIssue && (!product?.id || !scope?.type || !scope?.id)) {
+    throw new Error('Selecciona el producto y la versión o épica antes de elegir una QAS.');
+  }
+  if (cleanOriginPbiKey && !/^[A-Z][A-Z0-9]+-\d+$/.test(cleanOriginPbiKey)) {
+    throw new Error('El PBI de origen debe ser una clave Jira válida, por ejemplo QAS-123.');
+  }
+  if (cleanResponsible && Boolean(cleanResponsible.id) !== Boolean(cleanResponsible.displayName)) {
+    throw new Error('El responsable seleccionado no es válido.');
+  }
+
+  return {
+    product: hasProduct ? product : null,
+    scope: hasScope ? {
+      ...scope,
+      id: scope.type === 'epic' ? scope.id.toUpperCase() : scope.id
+    } : null,
+    issue: hasIssue ? issue : null,
+    originPbiKey: cleanOriginPbiKey,
+    responsible: cleanResponsible?.id ? cleanResponsible : null
+  };
+}
+
 // Orquesta la generación completa del Test Plan a partir de un PBI y su contexto.
 async function generateTestPlanFromPbi({
   pbiKey,
@@ -1371,6 +1442,11 @@ async function generateTestPlanFromPbi({
   sourcePbiUrl: requestedSourcePbiUrl = '',
   sourceQasUrl: requestedSourceQasUrl = '',
   referenceLinks = [],
+  qasProduct = null,
+  qasScope = null,
+  qasIssue = null,
+  originPbiKey = '',
+  responsible = null,
   onProgress = () => {}
 }) {
   const reportProgress = typeof onProgress === 'function' ? onProgress : () => {};
@@ -1385,6 +1461,13 @@ async function generateTestPlanFromPbi({
     throw new Error('Añade la URL Jira del QAS de origen o desactiva su inclusión.');
   }
   const normalizedReferenceLinks = normalizeTestPlanReferenceLinks(referenceLinks);
+  const qasGeneration = normalizeQasGenerationMetadata({
+    qasProduct,
+    qasScope,
+    qasIssue,
+    originPbiKey,
+    responsible
+  });
 
   const sourceProjectInput = projectKey;
   let issueFields = {};
@@ -1525,6 +1608,7 @@ async function generateTestPlanFromPbi({
     sourcePbiUrl,
     sourceQasUrl,
     referenceLinks: normalizedReferenceLinks,
+    qasGeneration,
     attachments: [],
     confluenceProject: confluenceProject
       ? {
@@ -1694,11 +1778,24 @@ function buildPlanOriginDescriptionLines(plan) {
   const pbiKey = String(plan.pbi?.key || '').trim();
   const pbiUrl = String(plan.sourcePbiUrl || '').trim();
   const qasUrl = String(plan.sourceQasUrl || '').trim();
+  const qasGeneration = plan.qasGeneration || {};
 
   if (plan.includeSourcePbi !== false && (pbiKey || pbiUrl)) {
     lines.push(`PBI de origen: ${pbiKey || 'Enlace'}${pbiUrl ? ` - ${pbiUrl}` : ''}`);
   }
   if (plan.includeSourceQas !== false && qasUrl) lines.push(`QAS de origen: ${qasUrl}`);
+  if (qasGeneration.product?.name) lines.push(`Producto QAS: ${qasGeneration.product.name}`);
+  if (qasGeneration.scope?.name) {
+    const scopeType = qasGeneration.scope.type === 'epic' ? 'Épica QAS' : 'Versión QAS';
+    lines.push(`${scopeType}: ${qasGeneration.scope.name}`);
+  }
+  if (qasGeneration.issue?.key) {
+    lines.push(`Incidencia QAS: ${qasGeneration.issue.key}${qasGeneration.issue.summary ? ` - ${qasGeneration.issue.summary}` : ''}`);
+  }
+  if (qasGeneration.originPbiKey) lines.push(`PBI de origen adicional: ${qasGeneration.originPbiKey}`);
+  if (qasGeneration.responsible?.displayName) {
+    lines.push(`Responsable: ${qasGeneration.responsible.displayName}`);
+  }
   for (const link of plan.referenceLinks || []) {
     lines.push(`Documentación: ${link.label} - ${link.url}`);
   }

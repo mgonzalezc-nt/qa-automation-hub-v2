@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 declare global {
   interface Window {
     __qaLegacyScriptsLoaded?: boolean;
+    __qaDashboardUserId?: string;
   }
 }
 
@@ -20,8 +21,9 @@ function loadScript(src: string) {
 }
 
 // Inyecta el script principal y carga una sola vez los módulos del dashboard.
-export function LegacyScripts({ inlineScript }: { inlineScript: string }) {
+export function LegacyScripts({ inlineScript, userId }: { inlineScript: string; userId: string }) {
   useEffect(() => {
+    window.__qaDashboardUserId = userId;
     if (window.__qaLegacyScriptsLoaded) return;
     window.__qaLegacyScriptsLoaded = true;
 
@@ -33,13 +35,13 @@ export function LegacyScripts({ inlineScript }: { inlineScript: string }) {
     void (async () => {
       try {
         await loadScript('/jira-explorer.js');
-        await loadScript('/test-plan-hub.js');
+        await loadScript(`/test-plan-hub.js?v=${Date.now()}`);
       } catch (error) {
         window.__qaLegacyScriptsLoaded = false;
         console.error('Error inicializando el dashboard:', error);
       }
     })();
-  }, [inlineScript]);
+  }, [inlineScript, userId]);
 
   return null;
 }

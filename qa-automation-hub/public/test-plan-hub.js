@@ -109,10 +109,11 @@
 
     if (!forceRefresh && domUrl && domEmail && domToken) {
       tpState.jiraCreds = { baseUrl: domUrl, userEmail: domEmail, apiToken: domToken };
+      generationLogIfOpen('credentials:resolved', { source: 'jira-explorer-form' });
       return tpState.jiraCreds;
     }
 
-    const res = await fetch('/api/jira-explorer/defaults');
+    const res = await fetchGenerationRequest('/api/jira-explorer/defaults');
     const data = await res.json();
     if (!res.ok) {
       throw new Error(data.error || 'No se pudo obtener la configuración de Jira');
@@ -123,6 +124,12 @@
       userEmail: (domEmail || data.userEmail || '').trim(),
       apiToken: (domToken || data.apiToken || '').trim()
     };
+    generationLogIfOpen('credentials:resolved', {
+      source: 'server-defaults',
+      baseUrlAvailable: Boolean(tpState.jiraCreds.baseUrl),
+      userEmailAvailable: Boolean(tpState.jiraCreds.userEmail),
+      apiTokenAvailable: Boolean(tpState.jiraCreds.apiToken)
+    });
     return tpState.jiraCreds;
   }
 
@@ -135,6 +142,198 @@
     };
   }
 
+  const generationLogQueue = [];
+  let generationLogFlushTimer = null;
+  let previousGenerationBodyOverflow = null;
+
+  function setGenerationBodyScrollLock(locked) {
+    if (locked) {
+      if (previousGenerationBodyOverflow === null && document.body) {
+        previousGenerationBodyOverflow = document.body.style.overflow;
+      }
+      if (document.body) document.body.style.overflow = 'hidden';
+      return;
+    }
+    if (previousGenerationBodyOverflow !== null && document.body) {
+      document.body.style.overflow = previousGenerationBodyOverflow;
+      previousGenerationBodyOverflow = null;
+    }
+  }
+
+  function flushGenerationLogs() {
+    if (generationLogFlushTimer) {
+      clearTimeout(generationLogFlushTimer);
+      generationLogFlushTimer = null;
+    }
+    if (!generationLogQueue.length) return;
+
+    const entries = generationLogQueue.splice(0, 40);
+    const body = JSON.stringify({ entries });
+    void fetch('/api/diagnostics/test-plan-generation', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body,
+      keepalive: true
+    }).then(response => {
+      if (!response.ok) {
+        console.warn('[TP-GENERATION] La terminal rechazó los diagnósticos:', response.status);
+      }
+    }).catch(error => {
+        console.warn(
+          '[TP-GENERATION] No se pudieron enviar los diagnósticos a la terminal:',
+          error instanceof Error ? error.message : String(error)
+        );
+      });
+    if (generationLogQueue.length) {
+      generationLogFlushTimer = setTimeout(flushGenerationLogs, 100);
+    }
+  }
+
+  function generationLog(event, details = {}) {
+    const entry = { timestamp: new Date().toISOString(), event, details };
+    console.info(`[TP-GENERATION] ${event}`, details);
+    generationLogQueue.push(entry);
+
+    if (event === 'open:start' || event === 'modal:close-complete') {
+      flushGenerationLogs();
+    } else if (!generationLogFlushTimer) {
+      generationLogFlushTimer = setTimeout(flushGenerationLogs, 100);
+    }
+  }
+
+  function isGenerationModalOpen() {
+    return Boolean(document.getElementById('modal')?.classList.contains('tp-generation-modal'));
+  }
+
+  function generationLogIfOpen(event, details) {
+    if (isGenerationModalOpen()) generationLog(event, details);
+  }
+
+  function generationElementSnapshot(element) {
+    if (!element) return null;
+    const style = window.getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    return {
+      tag: element.tagName.toLowerCase(),
+      id: element.id || '',
+      className: element.getAttribute('class') || '',
+      display: style.display,
+      visibility: style.visibility,
+      pointerEvents: style.pointerEvents,
+      zIndex: style.zIndex,
+      rect: {
+        left: Math.round(rect.left),
+        top: Math.round(rect.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height)
+      },
+      scrollTop: element.scrollTop,
+      scrollHeight: element.scrollHeight,
+      clientHeight: element.clientHeight
+    };
+  }
+
+  function logGenerationModalSnapshot(event) {
+    const modal = document.getElementById('modal');
+    if (!modal) {
+      generationLog(event, { modalFound: false });
+      return;
+    }
+
+    const closeButton = modal.querySelector('.modal-header button');
+    const cancelButton = modal.querySelector('[onclick*="closeGenericModal"]');
+    const hitTest = element => {
+      if (!element) return null;
+      const rect = element.getBoundingClientRect();
+      return generationElementSnapshot(document.elementFromPoint(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2
+      ));
+    };
+
+    generationLog(event, {
+      readyState: document.readyState,
+      windowScrollY: window.scrollY,
+      documentScrollTop: document.documentElement.scrollTop,
+      modal: generationElementSnapshot(modal),
+      modalContent: generationElementSnapshot(modal.querySelector('.modal-content')),
+      modalBody: generationElementSnapshot(document.getElementById('modalBody')),
+      closeButton: generationElementSnapshot(closeButton),
+      closeButtonHitTest: hitTest(closeButton),
+      cancelButton: generationElementSnapshot(cancelButton),
+      cancelButtonHitTest: hitTest(cancelButton)
+    });
+  }
+
+  async function fetchGenerationRequest(url, options) {
+    if (!isGenerationModalOpen()) return fetch(url, options);
+
+    const startedAt = performance.now();
+    const method = options?.method || 'GET';
+    generationLog('request:start', { method, url });
+    try {
+      const response = await fetch(url, options);
+      generationLog('request:complete', {
+        method,
+        url,
+        status: response.status,
+        ok: response.ok,
+        durationMs: Math.round(performance.now() - startedAt)
+      });
+      return response;
+    } catch (error) {
+      generationLog('request:error', {
+        method,
+        url,
+        durationMs: Math.round(performance.now() - startedAt),
+        message: error instanceof Error ? error.message : String(error)
+      });
+      throw error;
+    }
+  }
+
+  let generationInteractionDiagnosticsInstalled = false;
+  let lastGenerationScrollLogAt = 0;
+  function installGenerationInteractionDiagnostics() {
+    if (generationInteractionDiagnosticsInstalled) return;
+    generationInteractionDiagnosticsInstalled = true;
+
+    const logInteraction = event => {
+      const modal = document.getElementById('modal');
+      const target = event.target instanceof Element ? event.target : null;
+      const isOpenTrigger = Boolean(target?.closest('#btnOpenGenTpFromPbi'));
+      const isModalOpen = Boolean(modal?.classList.contains('tp-generation-modal'));
+      if (!isModalOpen && !isOpenTrigger) return;
+      const hitTarget = document.elementFromPoint(event.clientX, event.clientY);
+      generationLog(`interaction:${event.type}`, {
+        trusted: event.isTrusted,
+        x: Math.round(event.clientX),
+        y: Math.round(event.clientY),
+        isOpenTrigger,
+        isModalOpen,
+        insideModal: Boolean(target && modal?.contains(target)),
+        target: generationElementSnapshot(target),
+        hitTest: generationElementSnapshot(hitTarget)
+      });
+    };
+    document.addEventListener('pointerdown', logInteraction, true);
+    document.addEventListener('click', logInteraction, true);
+    window.addEventListener('scroll', () => {
+      const modal = document.getElementById('modal');
+      if (!modal?.classList.contains('tp-generation-modal')) return;
+      const now = performance.now();
+      if (now - lastGenerationScrollLogAt < 250) return;
+      lastGenerationScrollLogAt = now;
+      generationLog('scroll', {
+        windowScrollY: window.scrollY,
+        documentScrollTop: document.documentElement.scrollTop,
+        modalScrollTop: modal.scrollTop,
+        modalBodyScrollTop: document.getElementById('modalBody')?.scrollTop || 0
+      });
+    }, true);
+  }
+
   // Activa o desactiva el formato ancho del modal genérico.
   function setWideModalMode(isWide) {
     const modal = document.getElementById('modal');
@@ -143,29 +342,57 @@
   }
 
   // Configura y abre el modal genérico con título, contenido y ancho opcional.
-  function openGenericModal(titleText, bodyHtml, { wide = false } = {}) {
+  function openGenericModal(titleText, bodyHtml, { wide = false, generation = false } = {}) {
     const { modal, title, body } = getModalEls();
     if (!modal || !title || !body) {
       notify('No se encontró #modal en index.html', 'error');
       return false;
     }
+    const handleClose = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      closeGenericModal();
+    };
+    const closeButton = modal.querySelector('.modal-header button');
+    if (closeButton) closeButton.onclick = handleClose;
+    modal.onclick = event => {
+      if (event.target === modal) handleClose(event);
+    };
+    setGenerationBodyScrollLock(generation);
     setWideModalMode(wide);
+    modal.classList.toggle('tp-generation-modal', Boolean(generation));
     title.innerText = titleText;
     body.innerHTML = bodyHtml;
+    body.querySelector('[data-tp-close-modal]')?.addEventListener('click', handleClose);
     modal.classList.add('open');
+    if (generation) {
+      generationLog('modal:dom-mounted', { htmlCharacters: bodyHtml.length });
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        logGenerationModalSnapshot('modal:layout-ready');
+      }));
+    }
     return true;
   }
 
   // Cierra el modal genérico y restaura el comportamiento del dashboard.
   function closeGenericModal() {
-    setWideModalMode(false);
-    if (typeof window.closeModal === 'function') {
-      window.closeModal();
-      return;
-    }
     const modal = document.getElementById('modal');
-    if (modal) modal.classList.remove('open');
+    const wasGenerationModalOpen = isGenerationModalOpen();
+    if (wasGenerationModalOpen) {
+      generationLog('modal:close-requested', {
+        wasOpen: Boolean(document.getElementById('modal')?.classList.contains('open'))
+      });
+    }
+    modal?.classList.remove('open', 'tp-modal-wide', 'tp-generation-modal');
+    if (wasGenerationModalOpen) setGenerationBodyScrollLock(false);
+    if (!wasGenerationModalOpen && typeof window.closeModal === 'function') {
+      window.closeModal();
+    }
+    if (wasGenerationModalOpen) {
+      generationLog('modal:close-complete', { isOpen: Boolean(modal?.classList.contains('open')) });
+    }
   }
+  window.closeGenericModal = closeGenericModal;
 
   // Añade una sola vez los estilos propios del Hub de Test Plans.
   function injectStyles() {
@@ -198,153 +425,530 @@
         margin: 0 auto;
       }
       .home-dashboard {
-        display: flex;
-        flex-direction: column;
-        gap: 22px;
-      }
-      .home-dashboard-section {
+        position: relative;
         display: flex;
         flex-direction: column;
         gap: 12px;
       }
-      .home-section-heading {
+      .home-dashboard-top {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 16px;
-      }
-      .home-section-heading h2 {
-        margin: 0;
-        font-size: 1.05rem;
-        letter-spacing: -0.02em;
-      }
-      .home-section-heading p {
-        margin: 4px 0 0;
-        color: var(--muted);
-        font-size: 0.78rem;
-      }
-      .home-kpi-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
         gap: 14px;
       }
-      .home-kpi-grid .kpi-card {
-        min-height: 164px;
+      .home-dashboard-title h2 {
         margin: 0;
+        font-size: clamp(1.25rem, 1.8vw, 1.55rem);
+        letter-spacing: -0.035em;
       }
-      .home-kpi-card {
-        --home-kpi-accent: var(--primary);
-        position: relative;
-        gap: 9px;
-        padding: 17px 19px 15px;
-        border-radius: 17px;
-        background:
-          radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--home-kpi-accent) 15%, transparent), transparent 58%),
-          linear-gradient(145deg, color-mix(in srgb, var(--surface) 97%, var(--home-kpi-accent)), var(--surface));
+      .home-dashboard-title p {
+        margin: 3px 0 0;
+        color: var(--muted);
+        font-size: 0.82rem;
       }
-      .home-kpi-card::after {
-        left: 19px;
-        width: 48px;
-        background: var(--home-kpi-accent);
+      .home-dashboard-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 8px;
       }
-      .home-kpi-card.tone-run { --home-kpi-accent: var(--run); }
-      .home-kpi-card.tone-pass { --home-kpi-accent: var(--pass); }
-      .home-kpi-card.tone-fail { --home-kpi-accent: var(--fail); }
-      .home-kpi-card.tone-plans { --home-kpi-accent: var(--primary); }
-      .home-kpi-card.tone-draft { --home-kpi-accent: var(--warn); }
-      .home-kpi-card.tone-sent { --home-kpi-accent: var(--pass); }
-      .home-kpi-head,
-      .home-kpi-details {
+      .home-dashboard-actions button {
+        min-height: 40px;
+        padding: 9px 14px;
+        font-size: 0.82rem;
+      }
+      .home-dashboard-actions .home-customize-button {
+        display: grid;
+        width: 40px;
+        height: 40px;
+        flex: 0 0 40px;
+        place-items: center;
+        padding: 0;
+      }
+      .home-customize-button svg {
+        width: 18px;
+        height: 18px;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.8;
+      }
+      .home-card-picker {
+        position: absolute;
+        z-index: 20;
+        top: 52px;
+        right: 0;
+        display: flex;
+        width: min(440px, calc(100vw - 32px));
+        max-height: min(70vh, 520px);
+        flex-direction: column;
+        gap: 12px;
+        padding: 16px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        background: var(--surface);
+        box-shadow: 0 18px 48px rgba(8, 15, 32, 0.2);
+      }
+      .home-card-picker[hidden] { display: none; }
+      .home-card-picker-heading,
+      .home-card-picker-footer {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: 10px;
       }
-      .home-kpi-head {
-        min-height: 34px;
+      .home-card-picker-heading strong {
+        display: block;
+        font-size: 0.92rem;
       }
-      .home-kpi-icon {
-        display: grid;
+      .home-card-picker-heading p,
+      .home-card-picker-footer span {
+        margin: 3px 0 0;
+        color: var(--muted);
+        font-size: 0.72rem;
+      }
+      .home-card-picker-heading p { line-height: 1.4; }
+      .home-card-picker-close {
         width: 34px;
-        height: 34px;
+        min-height: 34px !important;
+        padding: 0 !important;
+        border: 1px solid var(--border) !important;
+        border-radius: 9px;
+        background: var(--surface) !important;
+        color: var(--muted) !important;
+        font-size: 1.15rem !important;
+      }
+      .home-card-picker-options {
+        display: grid;
+        min-height: 0;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
+        overflow-y: auto;
+        padding: 1px 3px 1px 1px;
+      }
+      .home-card-picker-option {
+        display: flex;
+        min-width: 0;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 9px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--surface) 85%, var(--surface-hover));
+        cursor: pointer;
+      }
+      .home-card-picker-option:hover {
+        border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+      }
+      .home-card-picker-option:focus-within {
+        outline: 2px solid color-mix(in srgb, var(--primary) 55%, transparent);
+        outline-offset: 1px;
+      }
+      .home-card-picker-option input {
+        flex: 0 0 auto;
+        margin: 2px 0 0;
+        accent-color: var(--primary);
+      }
+      .home-card-picker-option span {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .home-card-picker-option strong {
+        font-size: 0.74rem;
+        line-height: 1.25;
+      }
+      .home-card-picker-option small {
+        color: var(--muted);
+        font-size: 0.66rem;
+        line-height: 1.3;
+      }
+      .home-card-picker-footer {
+        padding-top: 10px;
+        border-top: 1px solid var(--border);
+      }
+      .home-card-picker-footer button {
+        min-height: 34px;
+        padding: 7px 10px;
+        font-size: 0.74rem;
+      }
+      .home-dashboard-grid {
+        display: grid;
+        align-content: start;
+        grid-auto-rows: auto;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .home-metric-card {
+        --metric-accent: var(--primary);
+        display: flex;
+        min-width: 0;
+        min-height: 165px;
+        flex-direction: column;
+        gap: 12px;
+        padding: 17px 18px;
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        background: var(--surface);
+        box-shadow: 0 8px 22px rgba(8, 15, 32, 0.055);
+      }
+      .home-metric-card[hidden] { display: none; }
+      .home-metric-automation {
+        grid-column: span 2;
+        --metric-accent: var(--primary);
+        background:
+          radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--primary) 13%, transparent), transparent 65%),
+          var(--surface);
+      }
+      .home-metric-pass {
+        --metric-accent: var(--pass);
+        border-top: 3px solid var(--pass);
+        background: linear-gradient(155deg, color-mix(in srgb, var(--pass) 6%, var(--surface)), var(--surface) 72%);
+      }
+      .home-metric-plans {
+        --metric-accent: var(--primary);
+        border-top: 3px solid var(--primary);
+      }
+      .home-metric-cases {
+        --metric-accent: var(--purple);
+        border-top: 3px solid var(--purple);
+        background: linear-gradient(155deg, color-mix(in srgb, var(--purple) 6%, var(--surface)), var(--surface) 72%);
+      }
+      .home-metric-evidence {
+        --metric-accent: var(--run);
+        border-top: 3px solid var(--run);
+        background: linear-gradient(155deg, color-mix(in srgb, var(--run) 6%, var(--surface)), var(--surface) 72%);
+      }
+      .home-metric-activity {
+        --metric-accent: var(--purple);
+        border-color: color-mix(in srgb, var(--purple) 23%, var(--border));
+        background:
+          radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--purple) 14%, transparent), transparent 68%),
+          var(--surface);
+      }
+      .home-metric-learning {
+        --metric-accent: var(--purple);
+        border-top: 3px solid var(--purple);
+        background: linear-gradient(155deg, color-mix(in srgb, var(--purple) 7%, var(--surface)), var(--surface) 72%);
+      }
+      .home-metric-extra-running {
+        --metric-accent: var(--run);
+        border-top: 3px solid var(--run);
+      }
+      .home-metric-extra-failed {
+        --metric-accent: var(--fail);
+        border-top: 3px solid var(--fail);
+      }
+      .home-metric-extra-idle {
+        --metric-accent: var(--muted);
+        border-top: 3px solid var(--muted);
+      }
+      .home-metric-extra-drafts {
+        --metric-accent: var(--warn);
+        border-top: 3px solid var(--warn);
+      }
+      .home-metric-extra-groups {
+        --metric-accent: var(--primary);
+        border-top: 3px solid var(--primary);
+      }
+      .home-extra-detail {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.75rem;
+        line-height: 1.45;
+      }
+      .home-metric-heading {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .home-metric-heading > div { min-width: 0; }
+      .home-card-drag-handle {
+        display: grid;
+        width: 30px;
+        height: 30px;
+        flex: 0 0 30px;
         place-items: center;
-        border: 1px solid color-mix(in srgb, var(--home-kpi-accent) 35%, var(--border));
-        border-radius: 11px;
-        background: color-mix(in srgb, var(--home-kpi-accent) 14%, var(--surface));
-        color: var(--home-kpi-accent);
-        font-size: 1rem;
+        margin-left: auto;
+        padding: 0;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--muted);
+        cursor: grab;
+        opacity: 0.55;
+        touch-action: none;
+        transition: opacity 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+      }
+      .home-card-drag-handle:hover,
+      .home-card-drag-handle:focus-visible {
+        border-color: var(--border);
+        background: var(--surface-hover);
+        opacity: 1;
+      }
+      .home-card-drag-handle:active { cursor: grabbing; }
+      .home-card-drag-handle svg {
+        width: 16px;
+        height: 16px;
+        fill: currentColor;
+      }
+      .home-metric-card.is-dragging { opacity: 0.48; }
+      .home-metric-card.is-drop-target {
+        outline: 2px dashed color-mix(in srgb, var(--primary) 75%, transparent);
+        outline-offset: 2px;
+      }
+      .home-dashboard-sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      .home-metric-icon {
+        display: grid;
+        width: 36px;
+        height: 36px;
+        flex: 0 0 36px;
+        place-items: center;
+        border: 1px solid color-mix(in srgb, var(--metric-accent) 28%, var(--border));
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--metric-accent) 11%, var(--surface));
+        color: var(--metric-accent);
+        font-size: 0.76rem;
         font-weight: 850;
       }
-      .home-kpi-context {
-        color: var(--muted);
-        font-size: 0.7rem;
-        font-weight: 650;
-        text-align: right;
+      .home-metric-heading h3 {
+        margin: 0;
+        font-size: 0.9rem;
+        font-weight: 750;
+        line-height: 1.25;
       }
-      .home-kpi-value {
-        color: var(--home-kpi-accent);
-        font-size: clamp(1.7rem, 2.3vw, 2.15rem);
+      .home-metric-heading p {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: 0.74rem;
+      }
+      .home-metric-value {
+        color: var(--metric-accent);
+        font-size: clamp(1.9rem, 2.5vw, 2.35rem);
         font-weight: 850;
         letter-spacing: -0.045em;
         line-height: 1;
       }
-      .home-kpi-details {
-        justify-content: flex-start;
-        flex-wrap: wrap;
-        min-height: 22px;
-      }
-      .home-kpi-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        padding: 3px 7px;
-        border: 1px solid var(--border);
-        border-radius: 999px;
+      .home-metric-caption {
         color: var(--muted);
-        font-size: 0.67rem;
-        line-height: 1.2;
-        white-space: nowrap;
+        font-size: 0.76rem;
       }
-      .home-kpi-chip strong {
+      .home-automation-main {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .home-automation-main .home-metric-value {
+        font-size: 2.3rem;
+      }
+      .home-status-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 7px;
+      }
+      .home-status-stat {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        justify-content: space-between;
+        gap: 5px;
+        padding: 8px 10px;
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        background: color-mix(in srgb, var(--surface) 82%, transparent);
+        color: var(--muted);
+        font-size: 0.74rem;
+      }
+      .home-status-stat strong {
         color: var(--text);
-        font-weight: 750;
+        font-size: 0.84rem;
       }
-      .home-kpi-progress {
+      .home-status-stat.is-running strong { color: var(--run); }
+      .home-status-stat.is-pass strong { color: var(--pass); }
+      .home-status-stat.is-failed strong { color: var(--fail); }
+      .home-stackbar {
         display: flex;
         width: 100%;
-        height: 7px;
-        margin-top: auto;
+        height: 8px;
         overflow: hidden;
         border-radius: 999px;
         background: var(--surface-hover);
       }
-      .home-kpi-progress-segment {
+      .home-stackbar-segment {
         display: block;
         height: 100%;
         min-width: 0;
-        transition: width 0.25s ease;
       }
-      .home-kpi-progress-segment.PASS,
-      .home-kpi-progress-segment.sent { background: var(--pass); }
-      .home-kpi-progress-segment.RUNNING { background: var(--run); }
-      .home-kpi-progress-segment.FAILED { background: var(--fail); }
-      .home-kpi-progress-segment.IDLE { background: color-mix(in srgb, var(--muted) 55%, var(--surface)); }
-      .home-kpi-progress-segment.draft { background: var(--warn); }
-      .grid.home-projects-grid {
+      .home-stackbar-segment.RUNNING { background: var(--run); }
+      .home-stackbar-segment.PASS,
+      .home-stackbar-segment.sent { background: var(--pass); }
+      .home-stackbar-segment.FAILED { background: var(--fail); }
+      .home-stackbar-segment.IDLE { background: color-mix(in srgb, var(--muted) 55%, var(--surface)); }
+      .home-stackbar-segment.draft { background: var(--warn); }
+      .home-card-stats {
         display: flex;
         flex-wrap: wrap;
-        align-items: stretch;
-        justify-content: center;
-        width: 100%;
-        max-width: 1680px;
-        margin: 0 auto;
-        box-sizing: border-box;
-        gap: 20px;
+        align-items: center;
+        gap: 6px 12px;
+        color: var(--muted);
+        font-size: 0.74rem;
       }
-      .home-projects-grid > .card {
-        flex: 0 1 390px;
-        width: min(390px, 100%);
+      .home-card-stats span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
       }
+      .home-card-stats strong {
+        color: var(--text);
+        font-size: 0.78rem;
+      }
+      .home-card-stats small {
+        color: var(--muted);
+        font-size: 0.66rem;
+      }
+      .home-card-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--primary);
+      }
+      .home-card-dot.is-pass { background: var(--pass); }
+      .home-card-dot.is-fail { background: var(--fail); }
+      .home-card-dot.is-draft { background: var(--warn); }
+      .home-rate-content {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 14px;
+      }
+      .home-rate-ring {
+        display: grid;
+        width: 88px;
+        height: 88px;
+        flex: 0 0 88px;
+        place-items: center;
+        border-radius: 50%;
+        background: conic-gradient(var(--pass) var(--rate), var(--surface-hover) 0);
+      }
+      .home-rate-ring span {
+        display: grid;
+        width: 70px;
+        height: 70px;
+        place-items: center;
+        border-radius: 50%;
+        background: var(--surface);
+        color: var(--text);
+        font-size: 0.98rem;
+        font-weight: 850;
+      }
+      .home-rate-caption {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        color: var(--muted);
+        font-size: 0.75rem;
+      }
+      .home-rate-caption strong {
+        color: var(--text);
+        font-size: 0.84rem;
+      }
+      .home-rate-footer {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+      .home-project-list {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        gap: 6px;
+      }
+      .home-project-list-heading {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        padding-bottom: 4px;
+        color: var(--text);
+        font-size: 0.74rem;
+        font-weight: 750;
+      }
+      .home-project-list-heading span {
+        color: var(--muted);
+        font-size: 0.68rem;
+        font-weight: 600;
+      }
+      .home-project-list-heading span:first-child {
+        color: var(--text);
+        font-size: 0.74rem;
+        font-weight: 750;
+      }
+      .home-evidence-meta {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        padding-top: 4px;
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 0.74rem;
+      }
+      .home-evidence-meta strong {
+        color: var(--text);
+        font-size: 0.8rem;
+      }
+      .home-project-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        padding: 5px 0;
+        border-top: 1px solid var(--border);
+      }
+      .home-project-info {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .home-project-name {
+        overflow: hidden;
+        color: var(--text);
+        font-size: 0.76rem;
+        font-weight: 700;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .home-project-last-run {
+        color: var(--muted);
+        font-size: 0.66rem;
+      }
+      .home-project-status {
+        padding: 4px 6px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        color: var(--muted);
+        font-size: 0.66rem;
+        font-weight: 750;
+        white-space: nowrap;
+      }
+      .home-project-status.RUNNING { color: var(--run); }
+      .home-project-status.PASS { color: var(--pass); }
+      .home-project-status.FAILED { color: var(--fail); }
+      .home-project-status.IDLE { color: var(--muted); }
+      .home-project-status.OTHER { color: var(--muted); }
       .home-dashboard-empty,
       .home-dashboard-error {
         padding: 22px;
@@ -571,6 +1175,149 @@
           height: 100dvh !important;
           min-height: 100dvh !important;
           max-height: 100dvh !important;
+        }
+      }
+
+      #modal.tp-generation-modal {
+        position: fixed;
+        z-index: 10000;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        overscroll-behavior: contain;
+        pointer-events: auto;
+        padding: 16px;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+      }
+      #modal.tp-generation-modal .modal-content {
+        box-sizing: border-box;
+        width: min(1120px, calc(100vw - 32px));
+        max-width: 1120px;
+        max-height: calc(100vh - 32px);
+        margin: 0;
+        padding: 16px 18px;
+        gap: 10px;
+        overflow: hidden;
+        overscroll-behavior: contain;
+        pointer-events: auto;
+        border-radius: 18px;
+      }
+      #modal.tp-generation-modal .modal-header {
+        flex: 0 0 auto;
+        padding-bottom: 8px;
+      }
+      #modal.tp-generation-modal .modal-header h2 {
+        font-size: 1.05rem !important;
+      }
+      #modal.tp-generation-modal #modalBody {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        max-height: none;
+      }
+      .tp-generation-form {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px !important;
+      }
+      .tp-generation-core {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .tp-generation-core > div,
+      .tp-generation-qas-grid > div,
+      .tp-generation-context-grid > div {
+        min-width: 0;
+      }
+      .tp-generation-qas-section,
+      .tp-generation-context-section {
+        margin: 0;
+        padding: 8px 10px !important;
+      }
+      .tp-generation-qas-grid {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 8px;
+      }
+      .tp-generation-qas-grid > div {
+        grid-column: span 2;
+      }
+      .tp-generation-qas-grid .tp-generation-qas-meta-field {
+        grid-column: span 3;
+      }
+      .tp-generation-qas-grid #tpQasGenerationStatus {
+        grid-column: 1 / -1;
+        margin: 0 !important;
+      }
+      .tp-generation-context-grid {
+        display: grid;
+        grid-template-columns: 1.2fr 1fr 1fr;
+        gap: 10px;
+        align-items: start;
+      }
+      .tp-generation-context-section .tp-generation-additional-sources {
+        margin-top: 8px !important;
+        padding-top: 7px !important;
+      }
+      @supports (height: 100dvh) {
+        #modal.tp-generation-modal .modal-content {
+          max-height: calc(100dvh - 32px);
+        }
+      }
+      @media (max-width: 760px) {
+        #modal.tp-generation-modal {
+          padding: 8px;
+        }
+        #modal.tp-generation-modal .modal-content {
+          width: calc(100vw - 16px);
+          max-height: calc(100vh - 16px);
+          padding: 12px;
+        }
+        .tp-generation-core,
+        .tp-generation-context-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .tp-generation-core > div:last-child,
+        .tp-generation-context-grid > div:first-child {
+          grid-column: 1 / -1;
+        }
+        .tp-generation-qas-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .tp-generation-qas-grid > div,
+        .tp-generation-qas-grid .tp-generation-qas-meta-field {
+          grid-column: span 1;
+        }
+        .tp-generation-qas-grid > div:nth-child(3),
+        .tp-generation-qas-grid #tpQasGenerationStatus {
+          grid-column: 1 / -1;
+        }
+      }
+      @media (max-height: 700px) {
+        #modal.tp-generation-modal {
+          padding-top: 8px;
+          padding-bottom: 8px;
+        }
+        #modal.tp-generation-modal .modal-content {
+          max-height: calc(100vh - 16px);
+          padding: 10px 14px;
+          gap: 7px;
+        }
+        .tp-generation-form {
+          gap: 6px !important;
+        }
+        .tp-generation-qas-section,
+        .tp-generation-context-section {
+          padding: 6px 8px !important;
+        }
+        .tp-generation-core,
+        .tp-generation-qas-grid,
+        .tp-generation-context-grid {
+          gap: 6px;
         }
       }
 
@@ -1078,19 +1825,39 @@
         .tp-origin-attachment-row { align-items: flex-start; }
       }
       @media (max-width: 760px) {
+        .home-dashboard-top { align-items: flex-start; flex-direction: column; }
+        .home-dashboard-actions { justify-content: flex-start; }
+        .home-dashboard-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .home-metric-automation { grid-column: span 2; }
+        .home-metric-learning,
+        .home-metric-activity { grid-column: span 1; }
         #testPlansDashboardView .tp-panel[style*="padding:0"] { border-radius: 14px; }
         #testPlansDashboardView .tp-list-table { min-width: 680px; }
         #testPlansDashboardView .controls-bar { align-items: flex-start !important; }
         #testPlansDashboardView .tp-list-filters { grid-template-columns: 1fr 1fr; }
         #testPlansDashboardView .tp-filter-search-field { grid-column: 1 / -1; }
         #testPlansDashboardView .tp-filter-result { justify-content: space-between; }
-        .home-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
       @media (max-width: 480px) {
+        .home-dashboard-grid {
+          grid-template-columns: 1fr;
+        }
+        .home-metric-automation,
+        .home-metric-activity,
+        .home-metric-learning { grid-column: auto; }
+        .home-status-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .home-dashboard-actions { width: 100%; }
+        .home-dashboard-actions button { flex: 1 1 auto; }
+        .home-card-picker-options { grid-template-columns: 1fr; }
         #testPlansDashboardView .tp-list-filters { grid-template-columns: 1fr; }
         #testPlansDashboardView .tp-filter-search-field { grid-column: auto; }
-        .home-kpi-grid { grid-template-columns: 1fr; }
-        .home-section-heading { align-items: flex-start; flex-direction: column; }
+      }
+      @media (min-width: 761px) and (max-width: 1100px) {
+        .home-dashboard-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
       }
     `;
     document.head.appendChild(style);
@@ -1269,6 +2036,68 @@
   // Dibuja los indicadores y resúmenes de automatizaciones y Test Plans.
   function renderHomeDashboard(automationsData, testPlansData) {
     const container = ensureHomeContainerDom();
+    const homeCardOptions = [
+      { id: 'automation', label: 'Automatizaciones', detail: 'Estado general y distribución.' },
+      { id: 'passRate', label: 'Tasa de éxito', detail: 'Resultados correctos y fallidos.' },
+      { id: 'plans', label: 'Test Plans', detail: 'Planes enviados y borradores.' },
+      { id: 'cases', label: 'Test Cases', detail: 'Casos enviados y en borrador.' },
+      { id: 'evidence', label: 'Evidencias', detail: 'Archivos y cobertura de proyectos.' },
+      { id: 'learning', label: 'Aprendizaje Copilot', detail: 'Ejemplos reutilizables guardados.' },
+      { id: 'activity', label: 'Actividad reciente', detail: 'Automatizaciones prioritarias.' },
+      { id: 'running', label: 'En ejecución', detail: 'Proyectos que están ejecutándose.' },
+      { id: 'failed', label: 'Automatizaciones fallidas', detail: 'Proyectos con resultado fallido.' },
+      { id: 'idle', label: 'Pendientes', detail: 'Proyectos que aún no se han ejecutado.' },
+      { id: 'drafts', label: 'Borradores', detail: 'Test Plans y casos sin enviar.' },
+      { id: 'groups', label: 'Grupos', detail: 'Grupos de automatizaciones disponibles.' }
+    ];
+    const defaultHomeCardIds = ['automation', 'passRate', 'plans', 'cases', 'evidence', 'learning', 'activity'];
+    const homeCardIdSet = new Set(homeCardOptions.map(option => option.id));
+    let homeCardStorageKey = '';
+    let selectedHomeCardIds = [...defaultHomeCardIds];
+    let selectedHomeCardOrder = homeCardOptions.map(option => option.id);
+    try {
+      const userIdentity = window.__qaDashboardUserId ||
+        document.getElementById('legacy-dashboard')?.getAttribute('data-dashboard-user-id') ||
+        document.querySelector('.qa-account-name')?.getAttribute('title');
+      if (!userIdentity) throw new Error('No se encontró la identidad de la cuenta autenticada.');
+      let identityHash = 2166136261;
+      for (const character of String(userIdentity).trim().toLowerCase()) {
+        identityHash = Math.imul(identityHash ^ character.charCodeAt(0), 16777619);
+      }
+      homeCardStorageKey = `qa-forge:home-dashboard:${(identityHash >>> 0).toString(36)}`;
+      const storedSelection = localStorage.getItem(homeCardStorageKey);
+      if (storedSelection !== null) {
+        const parsedSelection = JSON.parse(storedSelection);
+        if (!Array.isArray(parsedSelection)) throw new Error('El formato guardado de tarjetas no es válido.');
+        const validSelection = [...new Set(parsedSelection.filter(id => typeof id === 'string' && homeCardIdSet.has(id)))];
+        if (!validSelection.length) throw new Error('La selección guardada no contiene tarjetas disponibles.');
+        selectedHomeCardIds = validSelection;
+      }
+      try {
+        const storedOrder = localStorage.getItem(`${homeCardStorageKey}:order`);
+        if (storedOrder !== null) {
+          const parsedOrder = JSON.parse(storedOrder);
+          if (!Array.isArray(parsedOrder)) throw new Error('El formato guardado del orden no es válido.');
+          const validOrder = [...new Set(parsedOrder.filter(id => typeof id === 'string' && homeCardIdSet.has(id)))];
+          selectedHomeCardOrder = [
+            ...validOrder,
+            ...homeCardOptions.map(option => option.id).filter(id => !validOrder.includes(id))
+          ];
+        }
+      } catch (error) {
+        console.error('[QA-FORGE] No se pudo cargar el orden de las tarjetas:', error);
+        notify('No se pudo cargar el orden guardado de las tarjetas.', 'error');
+      }
+    } catch (error) {
+      console.error('[QA-FORGE] No se pudieron cargar las preferencias del dashboard:', error);
+      notify('No se pudieron cargar las tarjetas guardadas. Se mostrará la selección predeterminada.', 'error');
+    }
+    const homeCardPickerOptionsHtml = homeCardOptions.map(option => `
+      <label class="home-card-picker-option">
+        <input type="checkbox" value="${option.id}">
+        <span><strong>${option.label}</strong><small>${option.detail}</small></span>
+      </label>
+    `).join('');
     const projects = Array.isArray(automationsData.projects) ? automationsData.projects : [];
     const automationKpis = automationsData.kpis || {};
     const plans = Array.isArray(testPlansData.plans) ? testPlansData.plans : [];
@@ -1294,148 +2123,49 @@
     const draftCases = plans.filter(plan => !isPlanSent(plan)).reduce((count, plan) => count + (plan.testCases?.length || 0), 0);
     const confirmedCases = plans.filter(isPlanSent).reduce((count, plan) => count + (plan.testCases?.length || 0), 0);
     const passRateValue = Math.max(0, Math.min(100, Number(passRate) || 0));
-    const totalPlanShare = totalPlans ? draftPlans / totalPlans * 100 : 0;
-    const sentPlanShare = totalPlans ? confirmedPlans / totalPlans * 100 : 0;
-    // Construye una tarjeta KPI con su valor, contexto y segmentos visuales.
-    const renderKpiCard = ({ tone, icon, label, value, context, details, segments }) => {
-      const detailsHtml = details.map(item => `
-        <span class="home-kpi-chip"><strong>${esc(item.value)}</strong>${esc(item.label)}</span>
-      `).join('');
-      const segmentsHtml = segments
-        .filter(segment => segment.width > 0)
-        .map(segment => {
-          const width = Math.max(0, Math.min(100, Number(segment.width) || 0));
-          return `<span class="home-kpi-progress-segment ${segment.tone}" style="width:${width.toFixed(2)}%;" title="${esc(segment.label)}: ${esc(segment.count)}"></span>`;
-        }).join('');
-      return `
-        <article class="kpi-card home-kpi-card tone-${tone}">
-          <div class="home-kpi-head">
-            <span class="home-kpi-icon" aria-hidden="true">${icon}</span>
-            <span class="home-kpi-context">${esc(context)}</span>
-          </div>
-          <span class="kpi-title">${esc(label)}</span>
-          <strong class="home-kpi-value">${esc(value)}</strong>
-          <div class="home-kpi-details">${detailsHtml}</div>
-          <div class="home-kpi-progress" role="img" aria-label="${esc(label)}: ${esc(context)}">${segmentsHtml}</div>
-        </article>
-      `;
-    };
-    // Calcula un porcentaje limitado al intervalo de cero a cien.
     const percentOf = (count, total) => total > 0 ? Math.max(0, Math.min(100, count / total * 100)) : 0;
-    const automationStatusSegments = [
-      { tone: 'RUNNING', label: 'En ejecución', count: runningProjects, width: percentOf(runningProjects, totalProjects) },
-      { tone: 'PASS', label: 'PASS', count: passedProjects, width: percentOf(passedProjects, totalProjects) },
-      { tone: 'FAILED', label: 'Fallidos', count: failedProjects, width: percentOf(failedProjects, totalProjects) },
-      { tone: 'IDLE', label: 'Sin ejecutar', count: idleProjects, width: percentOf(idleProjects, totalProjects) }
+    const sentPlanPercent = percentOf(confirmedPlans, totalPlans);
+    const draftPlanPercent = percentOf(draftPlans, totalPlans);
+    const sentCasePercent = percentOf(confirmedCases, totalCases);
+    const draftCasePercent = percentOf(draftCases, totalCases);
+    const evidenceCoveragePercent = percentOf(projectsWithEvidence, totalProjects);
+    const evidencePerProject = projectsWithEvidence ? (projectEvidenceCount / projectsWithEvidence).toFixed(1) : '0.0';
+    const passedResultPercent = percentOf(passedProjects, completedProjects);
+    const failedResultPercent = percentOf(failedProjects, completedProjects);
+    const totalGroups = Object.keys(automationKpis.groupStats || {}).length;
+    const automationStatuses = [
+      { key: 'RUNNING', label: 'En curso', count: runningProjects },
+      { key: 'PASS', label: 'Correctos', count: passedProjects },
+      { key: 'FAILED', label: 'Fallidos', count: failedProjects },
+      { key: 'IDLE', label: 'Pendientes', count: idleProjects }
     ];
-    const planStatusSegments = [
-      { tone: 'sent', label: 'Enviadas a Jira', count: confirmedPlans, width: percentOf(confirmedPlans, totalPlans) },
-      { tone: 'draft', label: 'Borradores', count: draftPlans, width: percentOf(draftPlans, totalPlans) }
-    ];
-    const automationKpisHtml = [
-      renderKpiCard({
-        tone: 'plans',
-        icon: '▦',
-        label: 'Proyectos automatizados',
-        value: totalProjects,
-        context: `${Object.keys(automationKpis.groupStats || {}).length} grupos`,
-        details: [
-          { label: 'PASS', value: passedProjects },
-          { label: 'Ejecutando', value: runningProjects },
-          { label: 'Fallidos', value: failedProjects }
-        ],
-        segments: automationStatusSegments
-      }),
-      renderKpiCard({
-        tone: 'run',
-        icon: '▶',
-        label: 'En ejecución',
-        value: runningProjects,
-        context: 'procesos activos ahora',
-        details: [
-          { label: 'PASS', value: passedProjects },
-          { label: 'Fallidos', value: failedProjects },
-          { label: 'Sin ejecutar', value: idleProjects }
-        ],
-        segments: [{ tone: 'RUNNING', label: 'En ejecución', count: runningProjects, width: percentOf(runningProjects, totalProjects) }]
-      }),
-      renderKpiCard({
-        tone: 'pass',
-        icon: '✓',
-        label: 'Pass rate',
-        value: `${passRateValue.toFixed(1)}%`,
-        context: `${completedProjects} proyectos con resultado`,
-        details: [
-          { label: 'PASS', value: passedProjects },
-          { label: 'Fallidos', value: failedProjects }
-        ],
-        segments: completedProjects
-          ? [
-              { tone: 'PASS', label: 'PASS', count: passedProjects, width: percentOf(passedProjects, completedProjects) },
-              { tone: 'FAILED', label: 'Fallidos', count: failedProjects, width: percentOf(failedProjects, completedProjects) }
-            ]
-          : []
-      }),
-      renderKpiCard({
-        tone: 'fail',
-        icon: '▧',
-        label: 'Evidencias',
-        value: projectEvidenceCount,
-        context: `en ${projectsWithEvidence} proyectos`,
-        details: [
-          { label: 'Proyectos con evidencia', value: projectsWithEvidence },
-          { label: 'Total proyectos', value: totalProjects }
-        ],
-        segments: [{ tone: 'PASS', label: 'Proyectos con evidencia', count: projectsWithEvidence, width: percentOf(projectsWithEvidence, totalProjects) }]
-      })
-    ].join('');
-    const testPlanKpisHtml = [
-      renderKpiCard({
-        tone: 'plans',
-        icon: '▤',
-        label: 'Test Plans',
-        value: totalPlans,
-        context: `${totalCases} Test Cases · ${learningCount} ejemplos Copilot`,
-        details: [
-          { label: 'Enviadas', value: confirmedPlans },
-          { label: 'Borradores', value: draftPlans }
-        ],
-        segments: planStatusSegments
-      }),
-      renderKpiCard({
-        tone: 'draft',
-        icon: '◷',
-        label: 'Borradores',
-        value: draftPlans,
-        context: `${totalPlanShare.toFixed(0)}% de los planes`,
-        details: [{ label: 'Pendientes de enviar', value: draftPlans }],
-        segments: [{ tone: 'draft', label: 'Borradores', count: draftPlans, width: totalPlanShare }]
-      }),
-      renderKpiCard({
-        tone: 'sent',
-        icon: '✓',
-        label: 'Enviadas a Jira',
-        value: confirmedPlans,
-        context: `${sentPlanShare.toFixed(0)}% de los planes`,
-        details: [{ label: 'Creadas en Jira', value: confirmedPlans }],
-        segments: [{ tone: 'sent', label: 'Enviadas a Jira', count: confirmedPlans, width: sentPlanShare }]
-      }),
-      renderKpiCard({
-        tone: 'pass',
-        icon: '▧',
-        label: 'Test Cases',
-        value: totalCases,
-        context: `${totalPlans ? (totalCases / totalPlans).toFixed(1) : '0.0'} casos por plan`,
-        details: [
-          { label: 'Enviadas', value: confirmedCases },
-          { label: 'En borrador', value: draftCases }
-        ],
-        segments: [
-          { tone: 'sent', label: 'Casos en planes enviados', count: confirmedCases, width: percentOf(confirmedCases, totalCases) },
-          { tone: 'draft', label: 'Casos en borradores', count: draftCases, width: percentOf(draftCases, totalCases) }
-        ]
-      })
-    ].join('');
+    const automationStatusHtml = automationStatuses.map(status => `
+      <div class="home-status-stat is-${status.key.toLowerCase()}">
+        <span>${status.label}</span><strong>${esc(status.count)}</strong>
+      </div>
+    `).join('');
+    const automationBarHtml = automationStatuses
+      .filter(status => status.count > 0)
+      .map(status => `<span class="home-stackbar-segment ${status.key}" style="width:${percentOf(status.count, totalProjects).toFixed(2)}%" title="${status.label}: ${status.count}"></span>`)
+      .join('');
+    const planBarHtml = [
+      { key: 'sent', count: confirmedPlans },
+      { key: 'draft', count: draftPlans }
+    ].filter(status => status.count > 0)
+      .map(status => `<span class="home-stackbar-segment ${status.key}" style="width:${percentOf(status.count, totalPlans).toFixed(2)}%"></span>`)
+      .join('');
+    const caseBarHtml = [
+      { key: 'sent', count: confirmedCases },
+      { key: 'draft', count: draftCases }
+    ].filter(status => status.count > 0)
+      .map(status => `<span class="home-stackbar-segment ${status.key}" style="width:${percentOf(status.count, totalCases).toFixed(2)}%"></span>`)
+      .join('');
+    const resultBarHtml = [
+      { key: 'PASS', count: passedProjects },
+      { key: 'FAILED', count: failedProjects }
+    ].filter(status => status.count > 0)
+      .map(status => `<span class="home-stackbar-segment ${status.key}" style="width:${percentOf(status.count, completedProjects).toFixed(2)}%"></span>`)
+      .join('');
     const statusPriority = { RUNNING: 0, PASS: 1, FAILED: 2, IDLE: 3 };
     const featuredProjects = [...projects]
       .sort((a, b) => {
@@ -1446,53 +2176,397 @@
         return bLastRun - aLastRun || String(a.name).localeCompare(String(b.name));
       })
       .slice(0, 3);
+    const projectStatusLabels = { RUNNING: 'En curso', PASS: 'Correcto', FAILED: 'Fallido', IDLE: 'Pendiente' };
+    const featuredProjectsHtml = featuredProjects.length
+      ? featuredProjects.map(project => {
+          const status = Object.prototype.hasOwnProperty.call(projectStatusLabels, project.status) ? project.status : 'OTHER';
+          const statusLabel = projectStatusLabels[status] || 'Sin estado';
+          const lastRun = project.lastRun ? new Date(project.lastRun) : null;
+          const lastRunLabel = lastRun && Number.isFinite(lastRun.getTime())
+            ? `Última ejecución · ${lastRun.toLocaleString('es-ES', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+            : 'Sin ejecuciones registradas';
+          return `
+            <div class="home-project-row">
+              <div class="home-project-info">
+                <span class="home-project-name" title="${esc(project.name)}">${esc(project.name || 'Proyecto sin nombre')}</span>
+                <span class="home-project-last-run">${esc(lastRunLabel)}</span>
+              </div>
+              <span class="home-project-status ${status}">${statusLabel}</span>
+            </div>
+          `;
+        }).join('')
+      : '<p class="home-metric-caption">Aún no hay proyectos de automatización.</p>';
 
     container.innerHTML = `
       <div class="home-dashboard">
-        <section class="home-dashboard-section" aria-labelledby="homeAutomationsHeading">
-          <div class="home-section-heading">
-            <div>
-              <h2 id="homeAutomationsHeading">Proyectos automatizados</h2>
-              <p>Resumen de ejecución y salud de las automatizaciones.</p>
-            </div>
-            <button type="button" class="btn-sec" onclick="window.switchMainDashboardView('automations')">Ver automatizaciones</button>
+        <div class="home-dashboard-top">
+          <div class="home-dashboard-title">
+            <h2>Resumen de QA</h2>
+            <p>Estado de automatizaciones, Test Plans y actividad reciente.</p>
           </div>
-          <div class="home-kpi-grid">
-            ${automationKpisHtml}
+          <div class="home-dashboard-actions" aria-label="Accesos rápidos">
+            <button type="button" class="btn-sec home-customize-button" id="homeCustomizeCardsButton" aria-label="Personalizar tarjetas del inicio" title="Personalizar inicio" aria-expanded="false" aria-controls="homeCardPicker">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 6h16M4 12h16M4 18h16"></path>
+                <circle cx="9" cy="6" r="2"></circle>
+                <circle cx="15" cy="12" r="2"></circle>
+                <circle cx="7" cy="18" r="2"></circle>
+              </svg>
+            </button>
           </div>
-        </section>
+        </div>
 
-        <section class="home-dashboard-section" aria-labelledby="homeTestPlansHeading">
-          <div class="home-section-heading">
-            <div>
-              <h2 id="homeTestPlansHeading">Test Plans</h2>
-              <p>Progreso de los planes y casos gestionados.</p>
-            </div>
-            <button type="button" class="btn-sec" onclick="window.switchMainDashboardView('test-plans')">Ver Test Plans</button>
+        <div class="home-card-picker" id="homeCardPicker" role="dialog" aria-label="Personalizar tarjetas del inicio" hidden>
+          <div class="home-card-picker-heading">
+            <div><strong>Tarjetas del inicio</strong><p>Elige qué mostrar. Arrastra para ordenar o usa Alt + flechas.</p></div>
+            <button type="button" class="home-card-picker-close" id="homeCardPickerClose" aria-label="Cerrar personalización">×</button>
           </div>
-          <div class="home-kpi-grid">
-            ${testPlanKpisHtml}
+          <div class="home-card-picker-options">${homeCardPickerOptionsHtml}</div>
+          <div class="home-card-picker-footer">
+            <button type="button" class="btn-sec" id="homeCardPickerReset">Restablecer</button>
+            <span>Preferencias guardadas para esta cuenta y navegador</span>
           </div>
-        </section>
+        </div>
 
-        <section class="home-dashboard-section" aria-labelledby="homeRecentProjectsHeading">
-          <div class="home-section-heading">
-            <div>
-              <h2 id="homeRecentProjectsHeading">Proyectos de automatización</h2>
-              <p>Se priorizan los proyectos en ejecución y los que terminaron en PASS.</p>
+        <div class="home-dashboard-sr-only" id="homeDashboardDragStatus" aria-live="polite" aria-atomic="true"></div>
+
+        <div class="home-dashboard-grid">
+          <article class="home-metric-card home-metric-automation" data-home-card="automation" aria-labelledby="homeAutomationKpiTitle">
+            <div class="home-metric-heading">
+              <span class="home-metric-icon" aria-hidden="true">A</span>
+              <div><h3 id="homeAutomationKpiTitle">Automatizaciones</h3><p>${esc(totalGroups)} grupos</p></div>
             </div>
-          </div>
-          <div id="homeAutomationCards" class="grid home-projects-grid"></div>
-        </section>
+            <div class="home-automation-main">
+              <strong class="home-metric-value">${esc(totalProjects)}</strong>
+              <span class="home-metric-caption">proyectos monitorizados</span>
+            </div>
+            <div class="home-status-grid" aria-label="Estado de las automatizaciones">${automationStatusHtml}</div>
+            <div class="home-stackbar" role="img" aria-label="Distribución de estados">${automationBarHtml}</div>
+          </article>
+
+          <article class="home-metric-card home-metric-pass" data-home-card="passRate" aria-labelledby="homePassRateTitle">
+            <div class="home-metric-heading">
+              <span class="home-metric-icon" aria-hidden="true">%</span>
+              <div><h3 id="homePassRateTitle">Tasa de éxito</h3><p>Proyectos finalizados</p></div>
+            </div>
+            <div class="home-rate-content">
+              <div class="home-rate-ring" style="--rate:${passRateValue.toFixed(2)}%" role="img" aria-label="Tasa de éxito ${passRateValue.toFixed(1)}%">
+                <span aria-hidden="true">${passRateValue.toFixed(1)}%</span>
+              </div>
+              <div class="home-rate-caption">
+                <strong>${esc(completedProjects)} resultados</strong>
+                <span>de proyectos finalizados</span>
+              </div>
+            </div>
+            <div class="home-rate-footer">
+              <div class="home-card-stats">
+                <span><i class="home-card-dot is-pass"></i><strong>${esc(passedProjects)}</strong> Correctos <small>${passedResultPercent.toFixed(0)}%</small></span>
+                <span><i class="home-card-dot is-fail"></i><strong>${esc(failedProjects)}</strong> Fallidos <small>${failedResultPercent.toFixed(0)}%</small></span>
+              </div>
+              <div class="home-stackbar" role="img" aria-label="Distribución de resultados">${resultBarHtml}</div>
+            </div>
+          </article>
+
+          <article class="home-metric-card home-metric-plans" data-home-card="plans" aria-labelledby="homePlansKpiTitle">
+            <div class="home-metric-heading">
+              <span class="home-metric-icon" aria-hidden="true">TP</span>
+              <div><h3 id="homePlansKpiTitle">Test Plans</h3><p>Gestión de planes</p></div>
+            </div>
+            <div><strong class="home-metric-value">${esc(totalPlans)}</strong><span class="home-metric-caption"> planes</span></div>
+            <div class="home-card-stats">
+              <span><i class="home-card-dot is-pass"></i><strong>${esc(confirmedPlans)}</strong> Enviados <small>${sentPlanPercent.toFixed(0)}%</small></span>
+              <span><i class="home-card-dot is-draft"></i><strong>${esc(draftPlans)}</strong> Borradores <small>${draftPlanPercent.toFixed(0)}%</small></span>
+            </div>
+            <div class="home-stackbar" role="img" aria-label="Distribución de Test Plans">${planBarHtml}</div>
+          </article>
+
+          <article class="home-metric-card home-metric-cases" data-home-card="cases" aria-labelledby="homeCasesKpiTitle">
+            <div class="home-metric-heading">
+              <span class="home-metric-icon" aria-hidden="true">TC</span>
+              <div><h3 id="homeCasesKpiTitle">Test Cases</h3><p>${totalPlans ? (totalCases / totalPlans).toFixed(1) : '0.0'} por plan</p></div>
+            </div>
+            <strong class="home-metric-value">${esc(totalCases)}</strong>
+            <div class="home-card-stats">
+              <span><i class="home-card-dot is-pass"></i><strong>${esc(confirmedCases)}</strong> Enviados <small>${sentCasePercent.toFixed(0)}%</small></span>
+              <span><i class="home-card-dot is-draft"></i><strong>${esc(draftCases)}</strong> En borrador <small>${draftCasePercent.toFixed(0)}%</small></span>
+            </div>
+            <div class="home-stackbar" role="img" aria-label="Distribución de Test Cases">${caseBarHtml}</div>
+          </article>
+
+          <article class="home-metric-card home-metric-evidence" data-home-card="evidence" aria-labelledby="homeEvidenceTitle">
+            <div class="home-metric-heading">
+              <span class="home-metric-icon" aria-hidden="true">E</span>
+              <div><h3 id="homeEvidenceTitle">Evidencias</h3><p>Archivos recopilados</p></div>
+            </div>
+            <strong class="home-metric-value">${esc(projectEvidenceCount)}</strong>
+            <div class="home-evidence-meta">
+              <span><strong>${evidenceCoveragePercent.toFixed(0)}%</strong> proyectos cubiertos</span>
+              <span><strong>${evidencePerProject}</strong> archivos/proyecto</span>
+            </div>
+            <div class="home-stackbar" role="img" aria-label="Proyectos con evidencias">
+              <span class="home-stackbar-segment PASS" style="width:${evidenceCoveragePercent.toFixed(2)}%"></span>
+            </div>
+          </article>
+
+          <article class="home-metric-card home-metric-learning" data-home-card="learning" aria-labelledby="homeLearningTitle">
+            <div class="home-metric-heading">
+              <span class="home-metric-icon" aria-hidden="true">AI</span>
+              <div><h3 id="homeLearningTitle">Aprendizaje Copilot</h3><p>Ejemplos reutilizables</p></div>
+            </div>
+            <strong class="home-metric-value">${esc(learningCount)}</strong>
+            <p class="home-extra-detail">Referencias guardadas para orientar futuras generaciones de Test Plans.</p>
+          </article>
+
+          <article class="home-metric-card home-metric-activity" data-home-card="activity" aria-labelledby="homeActivityTitle">
+            <div class="home-metric-heading">
+              <span class="home-metric-icon" aria-hidden="true">↗</span>
+              <div><h3 id="homeActivityTitle">Actividad reciente</h3><p>Automatizaciones prioritarias</p></div>
+            </div>
+            <div class="home-project-list">
+              <div class="home-project-list-heading">
+                <span>Proyectos destacados</span>
+                <span>${featuredProjects.length} proyectos</span>
+              </div>
+              ${featuredProjectsHtml}
+            </div>
+          </article>
+
+          <article class="home-metric-card home-metric-extra-running" data-home-card="running" aria-labelledby="homeRunningTitle">
+            <div class="home-metric-heading">
+              <span class="home-metric-icon" aria-hidden="true">▶</span>
+              <div><h3 id="homeRunningTitle">En ejecución</h3><p>Automatizaciones activas</p></div>
+            </div>
+            <strong class="home-metric-value">${esc(runningProjects)}</strong>
+            <p class="home-extra-detail">${percentOf(runningProjects, totalProjects).toFixed(0)}% de los proyectos monitorizados.</p>
+            <div class="home-stackbar" role="img" aria-label="Proyectos en ejecución">
+              <span class="home-stackbar-segment RUNNING" style="width:${percentOf(runningProjects, totalProjects).toFixed(2)}%"></span>
+            </div>
+          </article>
+
+          <article class="home-metric-card home-metric-extra-failed" data-home-card="failed" aria-labelledby="homeFailedTitle">
+            <div class="home-metric-heading">
+              <span class="home-metric-icon" aria-hidden="true">!</span>
+              <div><h3 id="homeFailedTitle">Automatizaciones fallidas</h3><p>Requieren revisión</p></div>
+            </div>
+            <strong class="home-metric-value">${esc(failedProjects)}</strong>
+            <p class="home-extra-detail">${percentOf(failedProjects, totalProjects).toFixed(0)}% de los proyectos monitorizados.</p>
+            <div class="home-stackbar" role="img" aria-label="Proyectos fallidos">
+              <span class="home-stackbar-segment FAILED" style="width:${percentOf(failedProjects, totalProjects).toFixed(2)}%"></span>
+            </div>
+          </article>
+
+          <article class="home-metric-card home-metric-extra-idle" data-home-card="idle" aria-labelledby="homeIdleTitle">
+            <div class="home-metric-heading">
+              <span class="home-metric-icon" aria-hidden="true">…</span>
+              <div><h3 id="homeIdleTitle">Pendientes</h3><p>Aún no ejecutadas</p></div>
+            </div>
+            <strong class="home-metric-value">${esc(idleProjects)}</strong>
+            <p class="home-extra-detail">${percentOf(idleProjects, totalProjects).toFixed(0)}% de los proyectos monitorizados.</p>
+            <div class="home-stackbar" role="img" aria-label="Proyectos pendientes">
+              <span class="home-stackbar-segment IDLE" style="width:${percentOf(idleProjects, totalProjects).toFixed(2)}%"></span>
+            </div>
+          </article>
+
+          <article class="home-metric-card home-metric-extra-drafts" data-home-card="drafts" aria-labelledby="homeDraftsTitle">
+            <div class="home-metric-heading">
+              <span class="home-metric-icon" aria-hidden="true">B</span>
+              <div><h3 id="homeDraftsTitle">Borradores</h3><p>Contenido sin enviar</p></div>
+            </div>
+            <strong class="home-metric-value">${esc(draftPlans)}</strong>
+            <p class="home-extra-detail">${esc(draftCases)} Test Cases también están en borrador.</p>
+            <div class="home-stackbar" role="img" aria-label="Test Plans en borrador">
+              <span class="home-stackbar-segment draft" style="width:${draftPlanPercent.toFixed(2)}%"></span>
+            </div>
+          </article>
+
+          <article class="home-metric-card home-metric-extra-groups" data-home-card="groups" aria-labelledby="homeGroupsTitle">
+            <div class="home-metric-heading">
+              <span class="home-metric-icon" aria-hidden="true">G</span>
+              <div><h3 id="homeGroupsTitle">Grupos</h3><p>Organización de automatizaciones</p></div>
+            </div>
+            <strong class="home-metric-value">${esc(totalGroups)}</strong>
+            <p class="home-extra-detail">Grupos con un total de ${esc(totalProjects)} proyectos monitorizados.</p>
+          </article>
+        </div>
       </div>
     `;
 
-    const projectCardsContainer = container.querySelector('#homeAutomationCards');
-    if (typeof window.renderAutomationProjects === 'function' && projectCardsContainer) {
-      window.renderAutomationProjects(featuredProjects, projectCardsContainer, 'home', automationsData);
-    } else if (projectCardsContainer) {
-      projectCardsContainer.innerHTML = '<div class="home-dashboard-error">No se pudieron cargar las tarjetas de automatización.</div>';
-    }
+    const applyHomeCardSelection = cardIds => {
+      const selectedIds = new Set(cardIds);
+      container.querySelectorAll('[data-home-card]').forEach(card => {
+        card.hidden = !selectedIds.has(card.getAttribute('data-home-card'));
+      });
+      container.querySelectorAll('.home-card-picker-option input').forEach(input => {
+        input.checked = selectedIds.has(input.value);
+      });
+    };
+    const grid = container.querySelector('.home-dashboard-grid');
+    const dragStatus = container.querySelector('#homeDashboardDragStatus');
+    const applyHomeCardOrder = order => {
+      const cardsById = new Map(
+        [...grid.querySelectorAll('[data-home-card]')].map(card => [card.getAttribute('data-home-card'), card])
+      );
+      order.forEach(id => {
+        const card = cardsById.get(id);
+        if (card) grid.appendChild(card);
+      });
+    };
+    const saveHomeCardOrder = order => {
+      try {
+        if (!homeCardStorageKey) throw new Error('No se puede asociar el orden a una cuenta.');
+        localStorage.setItem(`${homeCardStorageKey}:order`, JSON.stringify(order));
+        return true;
+      } catch (error) {
+        console.error('[QA-FORGE] No se pudo guardar el orden de las tarjetas:', error);
+        notify('No se pudo guardar el nuevo orden. Revisa el almacenamiento del navegador.', 'error');
+        return false;
+      }
+    };
+    const persistHomeCardOrder = () => {
+      selectedHomeCardOrder = [...grid.querySelectorAll('[data-home-card]')]
+        .map(card => card.getAttribute('data-home-card'));
+      return saveHomeCardOrder(selectedHomeCardOrder);
+    };
+    const announceCardPosition = card => {
+      const visibleCards = [...grid.querySelectorAll('[data-home-card]:not([hidden])')];
+      const position = visibleCards.indexOf(card) + 1;
+      const title = card.querySelector('.home-metric-heading h3')?.textContent?.trim() || 'Tarjeta';
+      dragStatus.textContent = `${title}: posición ${position} de ${visibleCards.length}.`;
+    };
+    const moveHomeCardByKeyboard = (card, direction) => {
+      const visibleCards = [...grid.querySelectorAll('[data-home-card]:not([hidden])')];
+      const neighbor = visibleCards[visibleCards.indexOf(card) + direction];
+      if (!neighbor) {
+        dragStatus.textContent = direction < 0 ? 'La tarjeta ya está al principio.' : 'La tarjeta ya está al final.';
+        return;
+      }
+      if (direction < 0) grid.insertBefore(card, neighbor);
+      else grid.insertBefore(neighbor, card);
+      persistHomeCardOrder();
+      announceCardPosition(card);
+    };
+    const saveHomeCardSelection = cardIds => {
+      try {
+        if (!homeCardStorageKey) throw new Error('No se puede asociar la preferencia a una cuenta.');
+        localStorage.setItem(homeCardStorageKey, JSON.stringify(cardIds));
+        return true;
+      } catch (error) {
+        console.error('[QA-FORGE] No se pudieron guardar las preferencias del dashboard:', error);
+        notify('No se pudieron guardar tus cambios de tarjetas. Revisa la configuración de almacenamiento del navegador.', 'error');
+        return false;
+      }
+    };
+    const picker = container.querySelector('#homeCardPicker');
+    const customizeButton = container.querySelector('#homeCustomizeCardsButton');
+    const closePickerButton = container.querySelector('#homeCardPickerClose');
+    const resetPickerButton = container.querySelector('#homeCardPickerReset');
+    const closePicker = () => {
+      picker.hidden = true;
+      customizeButton.setAttribute('aria-expanded', 'false');
+      customizeButton.focus();
+    };
+
+    applyHomeCardOrder(selectedHomeCardOrder);
+    applyHomeCardSelection(selectedHomeCardIds);
+    let draggedHomeCard = null;
+    [...grid.querySelectorAll('[data-home-card]')].forEach(card => {
+      const handle = document.createElement('button');
+      const title = card.querySelector('.home-metric-heading h3')?.textContent?.trim() || 'tarjeta';
+      handle.type = 'button';
+      handle.className = 'home-card-drag-handle';
+      handle.draggable = true;
+      handle.setAttribute('aria-label', `Mover ${title}. Usa Alt y las flechas para cambiar su posición.`);
+      handle.title = 'Arrastra para reordenar; usa Alt + flechas para mover';
+      handle.innerHTML = `
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="5" cy="4" r="1.2"></circle><circle cx="11" cy="4" r="1.2"></circle>
+          <circle cx="5" cy="8" r="1.2"></circle><circle cx="11" cy="8" r="1.2"></circle>
+          <circle cx="5" cy="12" r="1.2"></circle><circle cx="11" cy="12" r="1.2"></circle>
+        </svg>
+      `;
+      card.querySelector('.home-metric-heading')?.appendChild(handle);
+      handle.addEventListener('keydown', event => {
+        if (!event.altKey) return;
+        const direction = ['ArrowUp', 'ArrowLeft'].includes(event.key) ? -1
+          : ['ArrowDown', 'ArrowRight'].includes(event.key) ? 1
+            : 0;
+        if (!direction) return;
+        event.preventDefault();
+        moveHomeCardByKeyboard(card, direction);
+      });
+      handle.addEventListener('dragstart', event => {
+        draggedHomeCard = card;
+        card.classList.add('is-dragging');
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', card.getAttribute('data-home-card'));
+        }
+      });
+      handle.addEventListener('dragend', () => {
+        card.classList.remove('is-dragging');
+        grid.querySelectorAll('.is-drop-target').forEach(target => target.classList.remove('is-drop-target'));
+        draggedHomeCard = null;
+      });
+      card.addEventListener('dragover', event => {
+        if (!draggedHomeCard || draggedHomeCard === card) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        card.classList.add('is-drop-target');
+      });
+      card.addEventListener('dragleave', event => {
+        if (!event.relatedTarget || !card.contains(event.relatedTarget)) {
+          card.classList.remove('is-drop-target');
+        }
+      });
+      card.addEventListener('drop', event => {
+        if (!draggedHomeCard || draggedHomeCard === card) return;
+        event.preventDefault();
+        const rect = card.getBoundingClientRect();
+        const offsetX = event.clientX - rect.left;
+        const offsetY = event.clientY - rect.top;
+        const horizontalDrop = Math.abs(offsetX - rect.width / 2) > Math.abs(offsetY - rect.height / 2);
+        const insertBefore = horizontalDrop ? offsetX < rect.width / 2 : offsetY < rect.height / 2;
+        const draggedCard = draggedHomeCard;
+        if (insertBefore) grid.insertBefore(draggedCard, card);
+        else grid.insertBefore(draggedCard, card.nextElementSibling);
+        card.classList.remove('is-drop-target');
+        persistHomeCardOrder();
+        announceCardPosition(draggedCard);
+      });
+    });
+    customizeButton.addEventListener('click', () => {
+      picker.hidden = !picker.hidden;
+      customizeButton.setAttribute('aria-expanded', String(!picker.hidden));
+      if (!picker.hidden) picker.querySelector('input')?.focus();
+    });
+    closePickerButton.addEventListener('click', closePicker);
+    picker.addEventListener('keydown', event => {
+      if (event.key === 'Escape') closePicker();
+    });
+    picker.querySelectorAll('.home-card-picker-option input').forEach(input => {
+      input.addEventListener('change', () => {
+        const nextSelection = [...picker.querySelectorAll('.home-card-picker-option input:checked')].map(option => option.value);
+        if (!nextSelection.length) {
+          input.checked = true;
+          notify('Debe quedar al menos una tarjeta visible en el inicio.', 'error');
+          return;
+        }
+        selectedHomeCardIds = nextSelection;
+        applyHomeCardSelection(selectedHomeCardIds);
+        saveHomeCardSelection(selectedHomeCardIds);
+      });
+    });
+    resetPickerButton.addEventListener('click', () => {
+      selectedHomeCardIds = [...defaultHomeCardIds];
+      selectedHomeCardOrder = homeCardOptions.map(option => option.id);
+      applyHomeCardOrder(selectedHomeCardOrder);
+      applyHomeCardSelection(selectedHomeCardIds);
+      const selectionSaved = saveHomeCardSelection(selectedHomeCardIds);
+      const orderSaved = saveHomeCardOrder(selectedHomeCardOrder);
+      if (selectionSaved && orderSaved) {
+        notify('Se han restablecido las tarjetas del inicio.');
+      }
+    });
   }
 
   // Descarga Test Plans y los prepara para la vista dedicada.
@@ -1692,6 +2766,8 @@
 
   // Abre el selector para crear un Test Plan a partir de Jira y Confluence.
   window.openQasSelectionModal = async function () {
+    const openedAt = performance.now();
+    generationLog('open:start', { path: window.location.pathname });
     tpState.pickerIssues = [];
     tpState.generationMetadata = {
       includeSourcePbi: true,
@@ -1699,12 +2775,16 @@
       sourcePbiUrl: '',
       sourceQasUrl: '',
       sourcePbiUrlEdited: false,
-      referenceLinks: []
+      originPbiKeyEdited: false,
+      qasOptions: { components: [], versions: [], epics: [], users: [] },
+      qasIssues: [],
+      qasIssueRequestId: 0,
+      additionalSources: []
     };
 
-    openGenericModal('Generar Test Plan desde PBI de Jira', `
-      <div style="display:flex; flex-direction:column; gap:14px;">
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+    const modalOpened = openGenericModal('Generar Test Plan desde PBI de Jira', `
+      <div class="tp-generation-form">
+        <div class="tp-generation-core">
           <div>
             <label style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Proyecto Jira</label>
             <select id="tpComboProject" class="tp-select" onchange="window.onTpProjectOrTypeChange()">
@@ -1717,71 +2797,97 @@
               <option value="ALL">Todos los tipos</option>
             </select>
           </div>
-        </div>
-
-        <div>
           <div>
-            <label style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Tarea / PBI (fuente del TP y los TC)</label>
+            <label for="tpComboIssue" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Tarea / PBI (fuente del TP y los TC)</label>
             <select id="tpComboIssue" class="tp-select" onchange="window.onTpIssueComboChange()">
               <option value="">Cargando tareas desde Jira...</option>
             </select>
           </div>
         </div>
 
-        <div style="padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2, rgba(255,255,255,0.03));">
-          <label for="tpConfluenceProject" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Contexto adicional de aplicación (Confluence)</label>
-          <select id="tpConfluenceProject" class="tp-select">
-            <option value="">Cargando proyectos de Confluence...</option>
-          </select>
-          <div id="tpConfluenceProjectStatus" style="font-size:0.74rem; color:var(--muted); margin-top:6px;">
-            La PBI de Jira sigue siendo la fuente de requisitos; Confluence solo aporta información de la aplicación.
-          </div>
-        </div>
-
-        <section class="tp-origin-section" aria-labelledby="tpGenerationOriginHeading">
-          <div style="margin-bottom:10px;">
-            <strong id="tpGenerationOriginHeading" style="font-size:0.84rem;">Incluir origen y documentación en el Test Plan</strong>
-            <div style="margin-top:3px; color:var(--muted); font-size:0.74rem;">La PBI seleccionada siempre se usa para generar el contenido; esta opción añade su enlace al Test Plan.</div>
-          </div>
-          <div class="tp-origin-grid">
+        <section class="tp-generation-qas-section tp-origin-section">
+          <strong style="font-size:0.84rem;">Datos de QAS</strong>
+          <div class="tp-generation-qas-grid">
             <div>
+              <label for="tpQasProduct" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Producto (componente de QAS)</label>
+              <select id="tpQasProduct" class="tp-select" onchange="window.onQasProductOrScopeChange()">
+                <option value="">Cargando componentes de QAS...</option>
+              </select>
+            </div>
+            <div>
+              <label for="tpQasScope" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Versión / épica de QAS</label>
+              <select id="tpQasScope" class="tp-select" onchange="window.onQasProductOrScopeChange()">
+                <option value="">Cargando versiones y épicas...</option>
+              </select>
+            </div>
+            <div>
+              <label for="tpQasIssue" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">QAS</label>
+              <select id="tpQasIssue" class="tp-select" disabled>
+                <option value="">Selecciona producto y versión / épica</option>
+              </select>
+            </div>
+            <div class="tp-generation-qas-meta-field">
+              <label for="tpOriginPbiKey" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">PBI de origen</label>
+              <input id="tpOriginPbiKey" type="text" class="tp-field-input" placeholder="Ej. QAS-123" oninput="window.updateGenerationOriginPbiKey(this.value)">
+            </div>
+            <div class="tp-generation-qas-meta-field">
+              <label for="tpResponsible" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Responsable</label>
+              <select id="tpResponsible" class="tp-select">
+                <option value="">Cargando usuarios de Jira...</option>
+              </select>
+            </div>
+            <div id="tpQasGenerationStatus" role="status" style="font-size:0.74rem; color:var(--muted);">
+              Las incidencias QAS se cargarán según el componente y la versión / épica seleccionados.
+            </div>
+          </div>
+        </section>
+
+        <section class="tp-generation-context-section tp-origin-section" aria-labelledby="tpGenerationOriginHeading">
+          <div class="tp-generation-context-grid">
+            <div>
+              <label for="tpConfluenceProject" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Contexto de aplicación (Confluence)</label>
+              <select id="tpConfluenceProject" class="tp-select">
+                <option value="">Cargando proyectos de Confluence...</option>
+              </select>
+              <div id="tpConfluenceProjectStatus" style="font-size:0.7rem; color:var(--muted); margin-top:3px;">
+                La PBI de Jira sigue siendo la fuente de requisitos; Confluence aporta contexto.
+              </div>
+            </div>
+            <div>
+              <strong id="tpGenerationOriginHeading" style="font-size:0.78rem; display:block; margin-bottom:5px;">PBI de origen</strong>
               <label class="tp-origin-option">
                 <input id="tpIncludeSourcePbi" type="checkbox" checked onchange="window.toggleGenerationOriginOption('includeSourcePbi', this.checked)">
-                <span>Incluir PBI de origen</span>
+                <span>Incluir enlace en el TP</span>
               </label>
-              <input id="tpSourcePbiUrl" type="url" class="tp-field-input" style="margin-top:7px;" placeholder="Enlace Jira del PBI seleccionado" aria-label="Enlace del PBI de origen" oninput="window.updateGenerationSourceUrl('sourcePbiUrl', this.value)">
+              <input id="tpSourcePbiUrl" type="url" class="tp-field-input" style="margin-top:5px;" placeholder="Enlace del PBI seleccionado" aria-label="Enlace del PBI de origen" oninput="window.updateGenerationSourceUrl('sourcePbiUrl', this.value)">
             </div>
             <div>
+              <strong style="font-size:0.78rem; display:block; margin-bottom:5px;">QAS de origen</strong>
               <label class="tp-origin-option">
                 <input id="tpIncludeSourceQas" type="checkbox" onchange="window.toggleGenerationOriginOption('includeSourceQas', this.checked)">
-                <span>Incluir QAS de origen</span>
+                <span>Incluir enlace en el TP</span>
               </label>
               <div id="tpSourceQasFields" hidden>
-                <input id="tpSourceQasUrl" type="url" class="tp-field-input" style="margin-top:7px;" placeholder="https://jira.ejemplo.com/browse/QAS-123" aria-label="Enlace del QAS de origen" oninput="window.updateGenerationSourceUrl('sourceQasUrl', this.value)">
+                <input id="tpSourceQasUrl" type="url" class="tp-field-input" style="margin-top:5px;" placeholder="https://jira.ejemplo.com/browse/QAS-123" aria-label="Enlace del QAS de origen" oninput="window.updateGenerationSourceUrl('sourceQasUrl', this.value)">
               </div>
             </div>
           </div>
-          <details style="margin-top:12px; border-top:1px solid var(--border); padding-top:10px;">
-            <summary style="cursor:pointer; font-size:0.8rem; font-weight:600;">Adjuntar documentos o enlaces</summary>
+          <details class="tp-generation-additional-sources" style="border-top:1px solid var(--border);">
+            <summary style="cursor:pointer; font-size:0.8rem; font-weight:600;">Fuentes complementarias de información</summary>
             <div style="margin-top:10px;">
               <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-                <strong style="font-size:0.78rem;">Enlaces de documentación</strong>
-                <button type="button" class="btn-sec" onclick="window.addGenerationReferenceLink()">+ Añadir enlace</button>
+                <strong style="font-size:0.78rem;">Añade una fuente como archivo o URL</strong>
+                <button type="button" class="btn-sec" onclick="window.addGenerationSource()">+ Añadir fuente</button>
               </div>
-              <div id="tpGenerationReferenceRows"></div>
-              <div id="tpGenerationReferenceEmpty" style="margin-top:6px; color:var(--muted); font-size:0.74rem;">Aún no hay enlaces adicionales.</div>
-              <div style="margin-top:12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                <button type="button" class="btn-sec" onclick="document.getElementById('tpGenerationFiles').click()">+ Adjuntar documentos</button>
-                <input id="tpGenerationFiles" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.csv,.txt,.md" style="display:none;" onchange="window.updateGenerationFileList(this.files)">
-                <span id="tpGenerationFilesList" style="color:var(--muted); font-size:0.74rem;">PDF, Office, ODT, CSV, TXT o Markdown; máximo 10 MB por archivo.</span>
-              </div>
+              <div id="tpGenerationSourceRows"></div>
+              <div id="tpGenerationSourceEmpty" style="margin-top:6px; color:var(--muted); font-size:0.74rem;">Aún no hay fuentes complementarias.</div>
               <div style="margin-top:5px; color:var(--muted); font-size:0.72rem;">Los documentos se guardan en QA Forge; no se suben automáticamente a Jira.</div>
             </div>
           </details>
         </section>
 
         <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:6px;">
-          <button type="button" class="btn-sec" onclick="closeGenericModal()">Cancelar</button>
+          <button type="button" class="btn-sec" data-tp-close-modal>Cancelar</button>
           <button type="button" class="btn-primary-action" id="btnConfirmGenerateTpCombo" onclick="window.submitGenerateTpFromCombos()" disabled>
             Generar TP
           </button>
@@ -1805,10 +2911,41 @@
 
         <div id="tpComboErrorBox" style="display:none; padding:10px 12px; border-radius:8px; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.45); color:#fca5a5; font-size:0.82rem; word-break:break-word;"></div>
       </div>
-    `, { wide: false });
+    `, { generation: true });
+    if (!modalOpened) {
+      generationLog('open:aborted', { reason: 'modal-elements-not-found' });
+      return;
+    }
 
-    renderGenerationReferenceLinks();
-    await Promise.all([initPickerFromJiraExplorer(), loadConfluenceProjects()]);
+    renderGenerationSources();
+    generationLog('sources:initialized', {
+      sourceCount: tpState.generationMetadata.additionalSources.length
+    });
+
+    const initializers = [
+      ['jira-projects-and-issues', initPickerFromJiraExplorer],
+      ['confluence-projects', loadConfluenceProjects],
+      ['qas-options', initQasGenerationOptions]
+    ];
+    await Promise.all(initializers.map(async ([name, initialize]) => {
+      const startedAt = performance.now();
+      generationLog('initializer:start', { name });
+      try {
+        await initialize();
+        generationLog('initializer:complete', {
+          name,
+          durationMs: Math.round(performance.now() - startedAt)
+        });
+      } catch (error) {
+        generationLog('initializer:error', {
+          name,
+          durationMs: Math.round(performance.now() - startedAt),
+          message: error instanceof Error ? error.message : String(error)
+        });
+        throw error;
+      }
+    }));
+    generationLog('open:complete', { durationMs: Math.round(performance.now() - openedAt) });
   };
 
   // Inicializa el selector de proyecto reutilizando los datos del explorador Jira.
@@ -1820,7 +2957,7 @@
 
     try {
       const creds = await resolveJiraCreds(true);
-      const metaRes = await fetch('/api/jira-explorer/metadata', {
+      const metaRes = await fetchGenerationRequest('/api/jira-explorer/metadata', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(creds)
@@ -1831,6 +2968,11 @@
       }
 
       const projects = Array.isArray(meta.projects) ? meta.projects : [];
+      const issueTypes = Array.isArray(meta.issueTypes) ? meta.issueTypes : [];
+      generationLog('jira:metadata-summary', {
+        projectCount: projects.length,
+        issueTypeCount: issueTypes.length
+      });
       projSel.innerHTML =
         `<option value="ALL">QAT + QAS (Por defecto)</option>` +
         projects.map(p => `<option value="${esc(p.key)}">${esc(p.key)} — ${esc(p.name)}</option>`).join('');
@@ -1840,17 +2982,182 @@
         projSel.value = jexProj;
       }
 
-      const issueTypes = Array.isArray(meta.issueTypes) ? meta.issueTypes : [];
       typeSel.innerHTML =
         `<option value="ALL">Todos los tipos</option>` +
         issueTypes.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
 
       await window.onTpProjectOrTypeChange();
     } catch (err) {
+      generationLog('jira:metadata-error', {
+        message: err instanceof Error ? err.message : String(err)
+      });
       issueSel.innerHTML = `<option value="">Error: ${esc(err.message)}</option>`;
       notify(`Error cargando datos de Jira: ${err.message}`, 'error');
     }
   }
+
+  async function initQasGenerationOptions() {
+    const productSel = document.getElementById('tpQasProduct');
+    const scopeSel = document.getElementById('tpQasScope');
+    const responsibleSel = document.getElementById('tpResponsible');
+    const status = document.getElementById('tpQasGenerationStatus');
+    if (!productSel || !scopeSel || !responsibleSel) return;
+
+    try {
+      const res = await fetchGenerationRequest('/api/jira-explorer/qas-generation-options', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(await resolveJiraCreds(true))
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Error cargando opciones de QAS');
+
+      const options = {
+        components: Array.isArray(data.components) ? data.components : [],
+        versions: Array.isArray(data.versions) ? data.versions : [],
+        epics: Array.isArray(data.epics) ? data.epics : [],
+        users: Array.isArray(data.users) ? data.users : []
+      };
+      generationLog('jira:qas-options-summary', {
+        componentCount: options.components.length,
+        versionCount: options.versions.length,
+        epicCount: options.epics.length,
+        userCount: options.users.length
+      });
+      tpState.generationMetadata.qasOptions = options;
+      productSel.innerHTML =
+        '<option value="">-- Selecciona producto --</option>' +
+        options.components.map(component =>
+          `<option value="${esc(component.id)}">${esc(component.name)}</option>`
+        ).join('');
+      scopeSel.innerHTML =
+        '<option value="">-- Selecciona versión o épica --</option>' +
+        (options.versions.length
+          ? `<optgroup label="Versiones">${options.versions.map(version =>
+            `<option value="version:${esc(version.id)}">${esc(version.name)}</option>`
+          ).join('')}</optgroup>`
+          : '') +
+        (options.epics.length
+          ? `<optgroup label="Épicas">${options.epics.map(epic =>
+            `<option value="epic:${esc(epic.key)}">${esc(epic.key)} — ${esc(epic.summary)}</option>`
+          ).join('')}</optgroup>`
+          : '');
+      responsibleSel.innerHTML =
+        '<option value="">-- Selecciona responsable --</option>' +
+        options.users.map(user =>
+          `<option value="${esc(user.id)}">${esc(user.displayName)}</option>`
+        ).join('');
+
+      if (status) {
+        const missing = [];
+        if (!options.components.length) missing.push('componentes');
+        if (!options.versions.length && !options.epics.length) missing.push('versiones y épicas');
+        if (!options.users.length) missing.push('usuarios asignables');
+        status.textContent = missing.length
+          ? `Jira no devolvió ${missing.join(', ')} para QAS.`
+          : 'Selecciona el producto y la versión / épica para cargar las incidencias QAS.';
+        status.style.color = missing.length ? 'var(--danger, #f87171)' : 'var(--muted)';
+      }
+    } catch (err) {
+      generationLog('jira:qas-options-error', {
+        message: err instanceof Error ? err.message : String(err)
+      });
+      productSel.innerHTML = `<option value="">Error: ${esc(err.message)}</option>`;
+      scopeSel.innerHTML = `<option value="">Error: ${esc(err.message)}</option>`;
+      responsibleSel.innerHTML = `<option value="">Error: ${esc(err.message)}</option>`;
+      if (status) {
+        status.textContent = `No se pudieron cargar las opciones de QAS: ${err.message}`;
+        status.style.color = 'var(--danger, #f87171)';
+      }
+      notify(`Error cargando catálogos de QAS: ${err.message}`, 'error');
+    }
+  }
+
+  window.onQasProductOrScopeChange = async function () {
+    const metadata = tpState.generationMetadata;
+    const productSel = document.getElementById('tpQasProduct');
+    const scopeSel = document.getElementById('tpQasScope');
+    const issueSel = document.getElementById('tpQasIssue');
+    const status = document.getElementById('tpQasGenerationStatus');
+    if (!metadata || !productSel || !scopeSel || !issueSel) return;
+
+    const requestId = ++metadata.qasIssueRequestId;
+    const componentId = productSel.value;
+    const [scopeType, scopeId] = String(scopeSel.value || '').split(':', 2);
+    metadata.qasIssues = [];
+    issueSel.disabled = true;
+    issueSel.innerHTML = '<option value="">Selecciona producto y versión / épica</option>';
+
+    if (!componentId || !scopeType || !scopeId) {
+      if (status) {
+        status.textContent = 'Las incidencias QAS se cargarán según el componente y la versión / épica seleccionados.';
+        status.style.color = 'var(--muted)';
+      }
+      return;
+    }
+
+    issueSel.innerHTML = '<option value="">Cargando incidencias QAS...</option>';
+    if (status) {
+      status.textContent = 'Consultando incidencias QAS en Jira...';
+      status.style.color = 'var(--muted)';
+    }
+    try {
+      const creds = await resolveJiraCreds();
+      const res = await fetchGenerationRequest('/api/jira-explorer/qas-generation-issues', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...creds, componentId, scopeType, scopeId })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Error cargando incidencias QAS');
+      if (requestId !== metadata.qasIssueRequestId) return;
+
+      metadata.qasIssues = Array.isArray(data.issues) ? data.issues : [];
+      generationLog('jira:qas-issues-summary', {
+        issueCount: metadata.qasIssues.length,
+        total: Number(data.total) || metadata.qasIssues.length
+      });
+      issueSel.innerHTML = metadata.qasIssues.length
+        ? '<option value="">-- Selecciona una QAS --</option>' +
+          metadata.qasIssues.map(issue =>
+            `<option value="${esc(issue.key)}">${esc(issue.key)} — ${esc(issue.summary)}</option>`
+          ).join('')
+        : '<option value="">No hay QAS para estos filtros</option>';
+      issueSel.disabled = !metadata.qasIssues.length;
+      if (status) {
+        const total = Number(data.total) || metadata.qasIssues.length;
+        if (!metadata.qasIssues.length) {
+          status.textContent = 'No se encontraron incidencias QAS para el producto y la versión / épica seleccionados.';
+        } else if (total > metadata.qasIssues.length) {
+          status.textContent = `Mostrando ${metadata.qasIssues.length} de ${total} incidencias QAS; afina los filtros para ver menos resultados.`;
+        } else {
+          status.textContent = `${total} incidencias QAS encontradas.`;
+        }
+        status.style.color = 'var(--muted)';
+      }
+    } catch (err) {
+      if (requestId !== metadata.qasIssueRequestId) {
+        generationLog('jira:qas-issues-stale-error', { requestId });
+        return;
+      }
+      generationLog('jira:qas-issues-error', {
+        message: err instanceof Error ? err.message : String(err)
+      });
+      issueSel.innerHTML = `<option value="">Error: ${esc(err.message)}</option>`;
+      issueSel.disabled = true;
+      if (status) {
+        status.textContent = `No se pudieron cargar las incidencias QAS: ${err.message}`;
+        status.style.color = 'var(--danger, #f87171)';
+      }
+      notify(`Error cargando incidencias QAS: ${err.message}`, 'error');
+    }
+  };
+
+  window.updateGenerationOriginPbiKey = function (value) {
+    if (!tpState.generationMetadata) return;
+    tpState.generationMetadata.originPbiKeyEdited = true;
+    tpState.generationMetadata.originPbiKey = value;
+  };
 
   // Carga desde el backend los proyectos disponibles en Confluence.
   async function loadConfluenceProjects() {
@@ -1859,11 +3166,12 @@
     if (!projectSel) return;
 
     try {
-      const res = await fetch('/api/test-plans/confluence-projects');
+      const res = await fetchGenerationRequest('/api/test-plans/confluence-projects');
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Error cargando proyectos de Confluence');
 
       const projects = Array.isArray(data.projects) ? data.projects : [];
+      generationLog('confluence:projects-summary', { projectCount: projects.length });
       projectSel.innerHTML =
         `<option value="">Sin contexto adicional</option>` +
         projects.map(project => `<option value="${esc(project.id)}">${esc(project.title)}</option>`).join('');
@@ -1873,6 +3181,9 @@
           : 'No hay proyectos hijos disponibles en la página Proyectos QAS.';
       }
     } catch (err) {
+      generationLog('confluence:projects-error', {
+        message: err instanceof Error ? err.message : String(err)
+      });
       projectSel.innerHTML = '<option value="">Contexto Confluence no disponible</option>';
       if (status) {
         status.textContent = `No se pudieron cargar los proyectos de Confluence: ${err.message}`;
@@ -1881,22 +3192,69 @@
     }
   }
 
-  // Renderiza los enlaces adicionales capturados antes de generar el Test Plan.
-  function renderGenerationReferenceLinks() {
+  function renderGenerationSources() {
     const metadata = tpState.generationMetadata;
-    const rows = document.getElementById('tpGenerationReferenceRows');
-    const empty = document.getElementById('tpGenerationReferenceEmpty');
+    const rows = document.getElementById('tpGenerationSourceRows');
+    const empty = document.getElementById('tpGenerationSourceEmpty');
     if (!metadata || !rows) return;
 
-    rows.innerHTML = metadata.referenceLinks.map((link, index) => `
-      <div class="tp-generation-reference-row">
-        <input type="text" class="tp-field-input" aria-label="Título del enlace ${index + 1}" placeholder="Nombre del enlace" value="${esc(link.label)}" oninput="window.updateGenerationReferenceLink(${index}, 'label', this.value)">
-        <input type="url" class="tp-field-input" aria-label="URL del enlace ${index + 1}" placeholder="https://..." value="${esc(link.url)}" oninput="window.updateGenerationReferenceLink(${index}, 'url', this.value)">
-        <button type="button" class="btn-ghost-danger" aria-label="Eliminar enlace ${index + 1}" onclick="window.removeGenerationReferenceLink(${index})">Eliminar</button>
+    rows.innerHTML = metadata.additionalSources.map((source, index) => `
+      <div style="display:grid; grid-template-columns:minmax(100px,0.6fr) minmax(0,1.4fr) auto; gap:8px; align-items:center; margin-top:8px;">
+        <select class="tp-select" aria-label="Tipo de fuente ${index + 1}" onchange="window.updateGenerationSourceType(${index}, this.value)">
+          <option value="url" ${source.type === 'url' ? 'selected' : ''}>URL</option>
+          <option value="file" ${source.type === 'file' ? 'selected' : ''}>Archivo</option>
+        </select>
+        ${source.type === 'file'
+          ? `<div style="display:flex; align-items:center; gap:8px; min-width:0;">
+              <input id="tpGenerationSourceFile${index}" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.csv,.txt,.md" style="display:none;" onchange="window.updateGenerationSourceFile(${index}, this.files[0])">
+              <button type="button" class="btn-sec" onclick="document.getElementById('tpGenerationSourceFile${index}').click()">Adjuntar archivo</button>
+              <span style="color:var(--muted); font-size:0.74rem; overflow-wrap:anywhere;">${esc(source.file?.name || 'Ningún archivo seleccionado')}</span>
+            </div>`
+          : `<input type="url" class="tp-field-input" aria-label="URL de la fuente ${index + 1}" placeholder="https://..." value="${esc(source.url || '')}" oninput="window.updateGenerationAdditionalSourceUrl(${index}, this.value)">`
+        }
+        <button type="button" class="btn-ghost-danger" aria-label="Eliminar fuente ${index + 1}" onclick="window.removeGenerationSource(${index})">Eliminar</button>
       </div>
     `).join('');
-    if (empty) empty.style.display = metadata.referenceLinks.length ? 'none' : '';
+    if (empty) empty.style.display = metadata.additionalSources.length ? 'none' : '';
   }
+
+  window.addGenerationSource = function () {
+    const sources = tpState.generationMetadata?.additionalSources;
+    if (!Array.isArray(sources)) return;
+    if (sources.length >= 30) {
+      notify('No se permiten más de 30 fuentes complementarias.', 'error');
+      return;
+    }
+    sources.push({ type: 'url', url: '', file: null });
+    renderGenerationSources();
+  };
+
+  window.updateGenerationSourceType = function (index, type) {
+    const sources = tpState.generationMetadata?.additionalSources;
+    if (!Array.isArray(sources) || !sources[index] || !['file', 'url'].includes(type)) return;
+    sources[index] = { type, url: '', file: null };
+    renderGenerationSources();
+  };
+
+  window.updateGenerationAdditionalSourceUrl = function (index, value) {
+    const sources = tpState.generationMetadata?.additionalSources;
+    if (!Array.isArray(sources) || !sources[index] || sources[index].type !== 'url') return;
+    sources[index].url = value;
+  };
+
+  window.updateGenerationSourceFile = function (index, file) {
+    const sources = tpState.generationMetadata?.additionalSources;
+    if (!Array.isArray(sources) || !sources[index] || sources[index].type !== 'file') return;
+    sources[index].file = file || null;
+    renderGenerationSources();
+  };
+
+  window.removeGenerationSource = function (index) {
+    const sources = tpState.generationMetadata?.additionalSources;
+    if (!Array.isArray(sources) || index < 0 || index >= sources.length) return;
+    sources.splice(index, 1);
+    renderGenerationSources();
+  };
 
   // Cambia si los enlaces de origen se incluirán en el Test Plan generado.
   window.toggleGenerationOriginOption = function (field, included) {
@@ -1918,38 +3276,6 @@
     if (field === 'sourcePbiUrl') metadata.sourcePbiUrlEdited = true;
   };
 
-  // Añade una fila para enlazar documentación al Test Plan que se va a generar.
-  window.addGenerationReferenceLink = function () {
-    if (!tpState.generationMetadata) return;
-    tpState.generationMetadata.referenceLinks.push({ label: '', url: '' });
-    renderGenerationReferenceLinks();
-  };
-
-  // Actualiza un título o URL de la documentación del formulario de generación.
-  window.updateGenerationReferenceLink = function (index, field, value) {
-    const links = tpState.generationMetadata?.referenceLinks;
-    if (!Array.isArray(links) || !links[index] || !['label', 'url'].includes(field)) return;
-    links[index][field] = value;
-  };
-
-  // Elimina un enlace del formulario antes de iniciar la generación.
-  window.removeGenerationReferenceLink = function (index) {
-    const links = tpState.generationMetadata?.referenceLinks;
-    if (!Array.isArray(links) || index < 0 || index >= links.length) return;
-    links.splice(index, 1);
-    renderGenerationReferenceLinks();
-  };
-
-  // Actualiza el resumen de archivos seleccionados para la generación.
-  window.updateGenerationFileList = function (fileList) {
-    const files = Array.from(fileList || []);
-    const summary = document.getElementById('tpGenerationFilesList');
-    if (!summary) return;
-    summary.textContent = files.length
-      ? files.map(file => `${file.name} (${(file.size / 1024).toFixed(0)} KB)`).join(', ')
-      : 'PDF, Office, ODT, CSV, TXT o Markdown; máximo 10 MB por archivo.';
-  };
-
   // Actualiza las opciones de Test Case al cambiar proyecto o tipo.
   window.onTpProjectOrTypeChange = async function () {
     const projVal = document.getElementById('tpComboProject')?.value || 'ALL';
@@ -1963,7 +3289,7 @@
 
     try {
       const creds = await resolveJiraCreds();
-      const res = await fetch('/api/jira-explorer/list', {
+      const res = await fetchGenerationRequest('/api/jira-explorer/list', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1983,6 +3309,7 @@
       }
 
       tpState.pickerIssues = Array.isArray(data.issues) ? data.issues : [];
+      generationLogIfOpen('jira:issue-list-summary', { issueCount: tpState.pickerIssues.length });
       if (!tpState.pickerIssues.length) {
         issueSel.innerHTML = `<option value="">No hay tareas para esa selección</option>`;
         return;
@@ -1994,6 +3321,9 @@
           .map(it => `<option value="${esc(it.key)}" data-project="${esc(it.project || 'QAS')}">${esc(it.key)} — ${esc(it.summary)}</option>`)
           .join('');
     } catch (err) {
+      generationLogIfOpen('jira:issue-list-error', {
+        message: err instanceof Error ? err.message : String(err)
+      });
       issueSel.innerHTML = `<option value="">Error: ${esc(err.message)}</option>`;
       notify(`Error cargando tareas: ${err.message}`, 'error');
     }
@@ -2006,11 +3336,16 @@
     if (btnGen) btnGen.disabled = !issueKey;
 
     const metadata = tpState.generationMetadata;
+    const selectedIssue = tpState.pickerIssues.find(issue => String(issue.key).toUpperCase() === issueKey);
     const pbiUrlInput = document.getElementById('tpSourcePbiUrl');
     if (metadata && pbiUrlInput && !metadata.sourcePbiUrlEdited) {
-      const selectedIssue = tpState.pickerIssues.find(issue => String(issue.key).toUpperCase() === issueKey);
       metadata.sourcePbiUrl = selectedIssue?.url || '';
       pbiUrlInput.value = metadata.sourcePbiUrl;
+    }
+    const originPbiInput = document.getElementById('tpOriginPbiKey');
+    if (metadata && originPbiInput && !metadata.originPbiKeyEdited) {
+      metadata.originPbiKey = selectedIssue?.key || '';
+      originPbiInput.value = metadata.originPbiKey;
     }
   };
 
@@ -2036,10 +3371,44 @@
     const sourceQasUrl = includeSourceQas
       ? String(document.getElementById('tpSourceQasUrl')?.value || '').trim()
       : '';
-    const referenceLinks = (metadata.referenceLinks || [])
-      .map(link => ({ label: String(link.label || '').trim(), url: String(link.url || '').trim() }))
-      .filter(link => link.label || link.url);
-    const files = Array.from(document.getElementById('tpGenerationFiles')?.files || []);
+    const originPbiKey = String(document.getElementById('tpOriginPbiKey')?.value || '').trim().toUpperCase();
+    const qasOptions = metadata.qasOptions || {};
+    const qasProductId = document.getElementById('tpQasProduct')?.value || '';
+    const qasScopeValue = document.getElementById('tpQasScope')?.value || '';
+    const [qasScopeType, qasScopeId] = qasScopeValue.split(':', 2);
+    const qasProductOption = qasOptions.components?.find(item => String(item.id) === qasProductId);
+    const qasScopeOption = qasScopeType === 'version'
+      ? qasOptions.versions?.find(item => String(item.id) === qasScopeId)
+      : qasOptions.epics?.find(item => String(item.key) === qasScopeId);
+    const qasIssueKey = document.getElementById('tpQasIssue')?.value || '';
+    const qasIssueOption = metadata.qasIssues?.find(item => item.key === qasIssueKey);
+    const responsibleId = document.getElementById('tpResponsible')?.value || '';
+    const responsibleOption = qasOptions.users?.find(item => item.id === responsibleId);
+    const qasProduct = qasProductOption
+      ? { id: qasProductOption.id, name: qasProductOption.name }
+      : null;
+    const qasScope = qasScopeOption
+      ? {
+          type: qasScopeType,
+          id: qasScopeType === 'epic' ? qasScopeOption.key : qasScopeOption.id,
+          name: qasScopeType === 'epic' ? `${qasScopeOption.key} — ${qasScopeOption.summary}` : qasScopeOption.name
+        }
+      : null;
+    const qasIssue = qasIssueOption
+      ? { key: qasIssueOption.key, summary: qasIssueOption.summary }
+      : null;
+    const responsible = responsibleOption
+      ? { id: responsibleOption.id, displayName: responsibleOption.displayName }
+      : null;
+    const additionalSources = Array.isArray(metadata.additionalSources) ? metadata.additionalSources : [];
+    const referenceLinks = additionalSources
+      .map((source, index) => source.type === 'url'
+        ? { label: `Fuente complementaria ${index + 1}`, url: String(source.url || '').trim() }
+        : null)
+      .filter(Boolean);
+    const files = additionalSources
+      .filter(source => source.type === 'file' && source.file)
+      .map(source => source.file);
 
     if (!pbiKey) return;
     if (includeSourcePbi && sourcePbiUrl && !safeExternalUrl(sourcePbiUrl)) {
@@ -2048,6 +3417,23 @@
     }
     if (includeSourceQas && !safeExternalUrl(sourceQasUrl)) {
       notify('Añade una URL Jira válida para el QAS de origen.', 'error');
+      return;
+    }
+    if (originPbiKey && !/^[A-Z][A-Z0-9]+-\d+$/.test(originPbiKey)) {
+      notify('El PBI de origen debe ser una clave Jira válida, por ejemplo QAS-123.', 'error');
+      return;
+    }
+    if (additionalSources.length > 30) {
+      notify('No se permiten más de 30 fuentes complementarias.', 'error');
+      return;
+    }
+    const incompleteSource = additionalSources.find(source =>
+      source.type === 'url'
+        ? !safeExternalUrl(String(source.url || '').trim())
+        : source.type !== 'file' || !source.file
+    );
+    if (incompleteSource) {
+      notify('Completa cada fuente complementaria con una URL HTTP/HTTPS o adjunta un archivo.', 'error');
       return;
     }
     if (referenceLinks.length > 30) {
@@ -2143,6 +3529,11 @@
           sourcePbiUrl,
           sourceQasUrl,
           referenceLinks,
+          qasProduct,
+          qasScope,
+          qasIssue,
+          originPbiKey,
+          responsible,
           model: 'auto',
           jiraCreds: await resolveJiraCreds(true)
         })
@@ -2274,6 +3665,18 @@
     const sent = isPlanSent(plan);
     const planJiraKey = getPlanJiraKey(plan);
     const attachments = plan.attachments;
+    const qasGeneration = plan.qasGeneration || {};
+    const qasGenerationDetails = [
+      qasGeneration.product?.name ? `Producto: ${qasGeneration.product.name}` : '',
+      qasGeneration.scope?.name
+        ? `${qasGeneration.scope.type === 'epic' ? 'Épica' : 'Versión'}: ${qasGeneration.scope.name}`
+        : '',
+      qasGeneration.issue?.key
+        ? `QAS: ${qasGeneration.issue.key}${qasGeneration.issue.summary ? ` — ${qasGeneration.issue.summary}` : ''}`
+        : '',
+      qasGeneration.originPbiKey ? `PBI de origen: ${qasGeneration.originPbiKey}` : '',
+      qasGeneration.responsible?.displayName ? `Responsable: ${qasGeneration.responsible.displayName}` : ''
+    ].filter(Boolean);
     const attachmentDownloadUrl = attachmentId =>
       `/api/test-plans/${encodeURIComponent(plan.id)}/attachments/${encodeURIComponent(attachmentId)}`;
 
@@ -2368,6 +3771,15 @@
           <label class="tp-field-label">Descripción del Test Plan</label>
           <textarea id="modalTpDescInput" rows="2" class="tp-field-textarea tp-auto-ta" oninput="tpState.editingPlan.description = this.value; window.tpAutoResize(this)">${esc(plan.description || '')}</textarea>
         </div>
+
+        ${qasGenerationDetails.length
+          ? `<section class="tp-origin-section" aria-label="Datos de QAS">
+              <strong style="font-size:0.84rem;">Datos de QAS</strong>
+              <div style="display:flex; flex-wrap:wrap; gap:7px; margin-top:8px;">
+                ${qasGenerationDetails.map(detail => `<span class="stack-pill">${esc(detail)}</span>`).join('')}
+              </div>
+            </section>`
+          : ''}
 
         <section class="tp-origin-section" aria-labelledby="tpOriginHeading">
           <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:12px;">
@@ -2954,14 +4366,23 @@
     injectHeaderSwitcher();
     ensureHomeContainerDom();
     ensureContainerDom();
+    installGenerationInteractionDiagnostics();
 
     // Si el usuario cierra la modal pulsando la "X" de index.html o fuera, quitamos la clase ancha
     const modalEl = document.getElementById('modal');
     if (modalEl && typeof MutationObserver !== 'undefined') {
       const obs = new MutationObserver(() => {
-        if (!modalEl.classList.contains('open')) {
-          setWideModalMode(false);
+        if (modalEl.classList.contains('open')) return;
+
+        const wasGenerationModal = modalEl.classList.contains('tp-generation-modal');
+        const wasWideModal = modalEl.classList.contains('tp-modal-wide');
+        if (!wasGenerationModal && !wasWideModal) return;
+
+        if (wasGenerationModal) {
+          generationLog('modal:closed-by-external-handler');
+          setGenerationBodyScrollLock(false);
         }
+        modalEl.classList.remove('tp-modal-wide', 'tp-generation-modal');
       });
       obs.observe(modalEl, { attributes: true, attributeFilter: ['class'] });
     }

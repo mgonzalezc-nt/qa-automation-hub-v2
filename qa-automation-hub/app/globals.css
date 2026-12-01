@@ -78,6 +78,29 @@ body {
   font-weight: 650;
 }
 
+.qa-auth-form label.qa-auth-remember {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.qa-auth-form .qa-auth-remember input {
+  width: 16px;
+  min-height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: #2563eb;
+}
+
+.qa-auth-remember-note {
+  margin: -8px 0 0;
+  color: #64748b;
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
 .qa-auth-form input,
 .qa-user-form-grid input,
 .qa-user-form-grid select,

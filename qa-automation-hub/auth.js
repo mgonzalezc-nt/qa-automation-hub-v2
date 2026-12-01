@@ -11,7 +11,12 @@ const { query, getPool } = require('./database');
 const scryptAsync = promisify(scrypt);
 const SESSION_COOKIE = 'qa_forge_session';
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const REMEMBERED_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const VALID_ROLES = new Set(['admin', 'operator', 'viewer']);
+
+function getSessionTtlMs(rememberMe) {
+  return rememberMe === true ? REMEMBERED_SESSION_TTL_MS : SESSION_TTL_MS;
+}
 
 // Expone los datos de usuario permitidos, excluyendo credenciales internas.
 function publicUser(user) {
@@ -123,6 +128,7 @@ async function login(request) {
   const body = await parseRequestBody(request);
   const email = normalizeEmail(body.email);
   const password = typeof body.password === 'string' ? body.password : '';
+  const sessionTtlMs = getSessionTtlMs(body.rememberMe);
 
   if (!email || !password) return jsonResponse({ ok: false, error: 'Introduce email y contraseña.' }, 400);
   const result = await query(
@@ -136,7 +142,7 @@ async function login(request) {
   }
 
   const token = randomBytes(32).toString('base64url');
-  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  const expiresAt = new Date(Date.now() + sessionTtlMs);
   await query(
     'INSERT INTO app_sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)',
     [hashSessionToken(token), user.id, expiresAt]
@@ -144,7 +150,7 @@ async function login(request) {
   return jsonResponse(
     { ok: true, user: publicUser(user) },
     200,
-    { 'Set-Cookie': sessionCookie(token, SESSION_TTL_MS / 1000) }
+    { 'Set-Cookie': sessionCookie(token, sessionTtlMs / 1000) }
   );
 }
 
@@ -341,6 +347,7 @@ module.exports = {
   SESSION_COOKIE,
   authorizeApiRequest,
   getUserForSessionToken,
+  getSessionTtlMs,
   handleAuthRequest,
   hashPassword,
   normalizeEmail,

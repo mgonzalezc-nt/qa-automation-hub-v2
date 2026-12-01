@@ -10,6 +10,7 @@ const DEFAULT_JIRA_CONFIG = {
   apiToken: process.env.JIRA_READ_API_TOKEN || process.env.JIRA_API_TOKEN || '',
   defaultProjects: ['QAL', 'QAS', 'QAT']
 };
+const QAS_GENERATION_PROJECT = 'QAS';
 
 // Resuelve el proxy aplicable al host según la configuración del entorno.
 function getProxyConfigForHost(targetHostname) {
@@ -568,6 +569,111 @@ async function fetchJiraMetadata(creds) {
   };
 }
 
+// Carga los catálogos de Jira usados por el formulario de generación de Test Plans.
+async function fetchQasGenerationOptions(creds = {}) {
+  const cfg = { ...DEFAULT_JIRA_CONFIG, ...creds };
+  const ping = await testJiraConnection(cfg, { log: false });
+  const authScheme = ping.authSchemeUsed || 'Basic';
+  const projectPath = `project/${QAS_GENERATION_PROJECT}`;
+
+  const [componentsRaw, versionsRaw, epicsRaw, usersRaw] = await Promise.all([
+    jiraRequest({ ...cfg, apiPath: `${projectPath}/components`, authScheme }),
+    jiraRequest({ ...cfg, apiPath: `${projectPath}/versions`, authScheme }),
+    jiraRequest({
+      ...cfg,
+      apiPath: 'search/jql',
+      method: 'POST',
+      authScheme,
+      bodyObj: {
+        jql: `project = ${QAS_GENERATION_PROJECT} AND issuetype in ("Epic", "Épica") ORDER BY summary ASC`,
+        maxResults: 100,
+        fields: ['summary']
+      }
+    }),
+    jiraRequest({
+      ...cfg,
+      apiPath: `user/assignable/search?project=${QAS_GENERATION_PROJECT}&maxResults=100`,
+      authScheme
+    })
+  ]);
+
+  const components = (Array.isArray(componentsRaw) ? componentsRaw : [])
+    .filter(component => component?.id && component?.name)
+    .map(component => ({ id: String(component.id), name: String(component.name) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  const versions = (Array.isArray(versionsRaw) ? versionsRaw : [])
+    .filter(version => version?.id && version?.name && !version.archived)
+    .map(version => ({ id: String(version.id), name: String(version.name) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  const epics = (Array.isArray(epicsRaw?.issues) ? epicsRaw.issues : [])
+    .filter(issue => issue?.key && issue?.fields?.summary)
+    .map(issue => ({ key: String(issue.key), summary: String(issue.fields.summary) }))
+    .sort((a, b) => a.summary.localeCompare(b.summary, 'es'));
+  const users = (Array.isArray(usersRaw) ? usersRaw : [])
+    .map(user => ({
+      id: String(user?.accountId || user?.key || user?.name || ''),
+      displayName: String(user?.displayName || user?.name || '')
+    }))
+    .filter(user => user.id && user.displayName)
+    .sort((a, b) => a.displayName.localeCompare(b.displayName, 'es'));
+
+  return { components, versions, epics, users };
+}
+
+function buildQasGenerationJql({ componentId, scopeType, scopeId }) {
+  const cleanComponentId = String(componentId || '').trim();
+  const cleanScopeId = String(scopeId || '').trim();
+  if (!/^\d+$/.test(cleanComponentId)) {
+    throw makeRouteError(400, 'Selecciona un componente de QAS válido.');
+  }
+
+  const clauses = [
+    `project = ${QAS_GENERATION_PROJECT}`,
+    `component = ${cleanComponentId}`
+  ];
+
+  if (scopeType === 'version' && /^\d+$/.test(cleanScopeId)) {
+    clauses.push(`fixVersion = ${cleanScopeId}`);
+  } else if (scopeType === 'epic' && /^QAS-\d+$/i.test(cleanScopeId)) {
+    clauses.push(`parent = ${cleanScopeId.toUpperCase()}`);
+  } else {
+    throw makeRouteError(400, 'Selecciona una versión o épica de QAS válida.');
+  }
+
+  return `${clauses.join(' AND ')} ORDER BY updated DESC`;
+}
+
+async function fetchQasGenerationIssues(params = {}) {
+  const cfg = { ...DEFAULT_JIRA_CONFIG, ...(params.jiraCreds || params) };
+  const jql = buildQasGenerationJql(params);
+  const ping = await testJiraConnection(cfg, { log: false });
+  const authScheme = ping.authSchemeUsed || 'Basic';
+  let result;
+  try {
+    result = await runSearchJql(cfg, authScheme, jql, 200, ['summary', 'project', 'issuetype']);
+  } catch (err) {
+    if (params.scopeType !== 'epic' || err.statusCode !== 400) throw err;
+    const legacyEpicJql = jql.replace(
+      `parent = ${String(params.scopeId).trim().toUpperCase()}`,
+      `"Epic Link" = ${String(params.scopeId).trim().toUpperCase()}`
+    );
+    result = await runSearchJql(cfg, authScheme, legacyEpicJql, 200, ['summary', 'project', 'issuetype']);
+  }
+  const browseBase = getSiteBrowseBase(cfg.baseUrl);
+
+  const issues = (Array.isArray(result?.issues) ? result.issues : [])
+    .filter(issue => issue?.key)
+    .map(issue => ({
+      key: String(issue.key),
+      summary: String(issue.fields?.summary || ''),
+      url: `${browseBase}/browse/${issue.key}`
+    }));
+  return {
+    issues,
+    total: Number.isFinite(result?.total) ? result.total : issues.length
+  };
+}
+
 // Ejecuta una búsqueda JQL paginada y devuelve los issues encontrados.
 async function runSearchJql(cfg, authScheme, jql, maxResults, fieldsList) {
   return jiraRequest({
@@ -927,6 +1033,34 @@ async function handleJiraExplorerRoutes(req, res, urlParams) {
     return true;
   }
 
+  if (urlParams.pathname === '/api/jira-explorer/qas-generation-options' && req.method === 'POST') {
+    try {
+      const body = await readJsonBody(req);
+      const options = await fetchQasGenerationOptions(body);
+      sendJson(res, 200, { ok: true, ...options });
+    } catch (err) {
+      sendJson(res, err.statusCode || 500, {
+        ok: false,
+        error: err.message || 'No se pudieron cargar las opciones de generación de QAS.'
+      });
+    }
+    return true;
+  }
+
+  if (urlParams.pathname === '/api/jira-explorer/qas-generation-issues' && req.method === 'POST') {
+    try {
+      const body = await readJsonBody(req);
+      const result = await fetchQasGenerationIssues(body);
+      sendJson(res, 200, { ok: true, ...result });
+    } catch (err) {
+      sendJson(res, err.statusCode || 500, {
+        ok: false,
+        error: err.message || 'No se pudieron cargar las incidencias QAS.'
+      });
+    }
+    return true;
+  }
+
   if (urlParams.pathname.startsWith('/api/jira-explorer/issue/') && req.method === 'GET') {
     try {
       const issueKey = urlParams.pathname.replace('/api/jira-explorer/issue/', '').replace(/\/raw$/, '');
@@ -946,6 +1080,9 @@ module.exports = {
   testJiraConnection,
   queryJiraIssues,
   fetchJiraMetadata,
+  fetchQasGenerationOptions,
+  fetchQasGenerationIssues,
+  buildQasGenerationJql,
   fetchIssueRawFields,
   searchQaLibraryTestCases,
   fetchQaLibraryTestCase
