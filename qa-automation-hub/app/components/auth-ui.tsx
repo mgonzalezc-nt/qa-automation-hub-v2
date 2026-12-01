@@ -50,9 +50,9 @@ export function LoginScreen() {
   return (
     <main className="qa-auth-page">
       <section className="qa-auth-card" aria-labelledby="qaLoginTitle">
-        <img src="/qa-force-icon.svg" width="56" height="56" alt="" />
+        <img src="/qa-forge-icon.svg" width="56" height="56" alt="" />
         <div>
-          <p className="qa-auth-eyebrow">QA Force</p>
+          <p className="qa-auth-eyebrow">QA Forge</p>
           <h1 id="qaLoginTitle">Inicia sesión</h1>
           <p className="qa-auth-description">Accede al centro de control de automatizaciones y Test Plans.</p>
         </div>
@@ -166,7 +166,7 @@ function UserManager({ currentUser, onClose }: { currentUser: User; onClose: () 
           </div>
           <button type="button" className="qa-icon-button" onClick={onClose} aria-label="Cerrar">×</button>
         </header>
-        <p className="qa-auth-description">Las cuentas pueden administrar, operar o consultar QA Force.</p>
+        <p className="qa-auth-description">Las cuentas pueden administrar, operar o consultar QA Forge.</p>
         {error && <p className="qa-auth-error" role="alert">{error}</p>}
         <div className="qa-user-list">
           {loading ? <p>Cargando usuarios…</p> : users.map(user => (

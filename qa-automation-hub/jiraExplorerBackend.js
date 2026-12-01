@@ -145,7 +145,7 @@ function jiraRequest({ baseUrl, userEmail, apiToken, apiPath, method = 'GET', bo
     const headers = {
       'Authorization': authHeader,
       'Accept': 'application/json',
-      'User-Agent': 'QA-Force/1.0'
+      'User-Agent': 'QA-Forge/1.0'
     };
 
     if (payload) {

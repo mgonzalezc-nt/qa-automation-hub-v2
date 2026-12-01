@@ -9,7 +9,7 @@ const { promisify } = require('node:util');
 const { query, getPool } = require('./database');
 
 const scryptAsync = promisify(scrypt);
-const SESSION_COOKIE = 'qa_force_session';
+const SESSION_COOKIE = 'qa_forge_session';
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const VALID_ROLES = new Set(['admin', 'operator', 'viewer']);
 

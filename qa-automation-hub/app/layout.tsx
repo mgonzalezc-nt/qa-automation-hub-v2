@@ -3,9 +3,9 @@ import { StagewiseDevToolbar } from './components/stagewise-dev-toolbar';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'QA Force',
+  title: 'QA Forge',
   description: 'Panel de control y orquestación de automatizaciones QA',
-  icons: { icon: '/qa-force-icon.svg' }
+  icons: { icon: '/qa-forge-icon.svg' }
 };
 
 // Define el documento HTML común, metadatos y herramientas de desarrollo.

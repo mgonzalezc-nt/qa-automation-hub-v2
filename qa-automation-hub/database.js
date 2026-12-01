@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Pool } = require('pg');
 const { APP_ROOT } = require('./appPaths');
-const poolKey = Symbol.for('qa-force.postgres.pool');
+const poolKey = Symbol.for('qa-forge.postgres.pool');
 
 // Crea o devuelve el pool PostgreSQL compartido por la aplicación.
 function getPool() {
@@ -16,7 +16,7 @@ function getPool() {
       max: 10,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
-      application_name: 'qa-force'
+      application_name: 'qa-forge'
     });
   }
 

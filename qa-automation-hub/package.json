@@ -1,7 +1,7 @@
 {
-  "name": "qa-force",
+  "name": "qa-forge",
   "version": "2.0.0",
-  "description": "QA Force - Orquestador de automatizaciones y Test Plans",
+  "description": "QA Forge - Orquestador de automatizaciones y Test Plans",
   "scripts": {
     "dev": "next dev -H 0.0.0.0",
     "build": "next build",

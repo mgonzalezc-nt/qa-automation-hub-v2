@@ -1,4 +1,4 @@
-# QA Force
+# QA Forge
 
 Panel de control local y orquestador para pruebas automatizadas (Playwright / Cucumber).
 
@@ -7,7 +7,7 @@ Cualquier proyecto o carpeta de automatización que tengas debe colocarse dentro
 
 Ejemplo:
 ```text
-qa-force/
+qa-forge/
 └── automations/
     └── itp_ajd/          <-- ¡Aquí guardas tu carpeta de pruebas!
         ├── features/
@@ -82,7 +82,7 @@ se conservan en PostgreSQL y, al sincronizar el plan, se añaden a la descripci�
 de Jira. Los documentos adjuntos se guardan en
 `data/test-plan-attachments/` y su metadata en el Test Plan. Se admiten archivos
 PDF, Office, ODT, CSV, TXT y Markdown de hasta 10 MB cada uno; estos adjuntos se
-descargan desde QA Force y no se copian automáticamente a Jira.
+descargan desde QA Forge y no se copian automáticamente a Jira.
 
 ### PostgreSQL local y cuentas de usuario
 
@@ -95,9 +95,9 @@ que ya estén en la base.
 1. Instala PostgreSQL y crea un usuario y una base desde `psql`:
 
    ```sql
-   CREATE ROLE qa_force LOGIN;
-   \password qa_force
-   CREATE DATABASE qa_force OWNER qa_force;
+   CREATE ROLE qa_forge LOGIN;
+   \password qa_forge
+   CREATE DATABASE qa_forge OWNER qa_forge;
    ```
 
 2. Copia `.env.example` a `.env.local`. Configura `DATABASE_URL` con la

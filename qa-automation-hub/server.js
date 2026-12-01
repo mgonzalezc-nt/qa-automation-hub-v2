@@ -569,7 +569,7 @@ async function createJiraTestCases(jiraConfig, projectKey, objective, testCases)
       fields: {
         project: { key: projectKey },
         summary: tc.tcName || 'Caso de Prueba E2E SIGNO',
-        description: `Objetivo del Plan: ${objective}\nGenerado por QA Force.`,
+        description: `Objetivo del Plan: ${objective}\nGenerado por QA Forge.`,
         issuetype: { name: 'Test' }
       }
     });
@@ -1062,7 +1062,7 @@ async function handleAppRequest(req, res) {
         fs.writeFileSync(path.join(featuresPath, 'signo.feature'), generated.featureContent, 'utf8');
         fs.writeFileSync(path.join(featuresPath, 'signo_steps.js'), generated.stepContent, 'utf8');
 
-        updateImportJob(jobId, { percent: 90, step: 'Registrando el proyecto en QA Force...' });
+        updateImportJob(jobId, { percent: 90, step: 'Registrando el proyecto en QA Forge...' });
         state[safeName] = {
           name: safeName,
           group: group || 'QA_Library',
@@ -1189,7 +1189,7 @@ if (require.main === module) {
   const server = http.createServer(handleAppRequest);
   server.listen(PORT, () => {
     console.log(`\n==================================================`);
-    console.log(`  QA Force activo: http://localhost:${PORT}`);
+    console.log(`  QA Forge activo: http://localhost:${PORT}`);
     console.log(`  Motor de Cron y soporte de Editor Web activos.`);
     console.log(`==================================================\n`);
   });

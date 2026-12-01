@@ -1775,7 +1775,7 @@
                 <input id="tpGenerationFiles" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.csv,.txt,.md" style="display:none;" onchange="window.updateGenerationFileList(this.files)">
                 <span id="tpGenerationFilesList" style="color:var(--muted); font-size:0.74rem;">PDF, Office, ODT, CSV, TXT o Markdown; máximo 10 MB por archivo.</span>
               </div>
-              <div style="margin-top:5px; color:var(--muted); font-size:0.72rem;">Los documentos se guardan en QA Force; no se suben automáticamente a Jira.</div>
+              <div style="margin-top:5px; color:var(--muted); font-size:0.72rem;">Los documentos se guardan en QA Forge; no se suben automáticamente a Jira.</div>
             </div>
           </details>
         </section>
@@ -2373,7 +2373,7 @@
           <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:12px;">
             <div>
               <strong id="tpOriginHeading" style="font-size:0.9rem;">Origen y documentación</strong>
-              <div style="margin-top:3px; color:var(--muted); font-size:0.76rem;">Enlaces de origen se incluirán en Jira. Los archivos adjuntos se guardan en QA Force.</div>
+              <div style="margin-top:3px; color:var(--muted); font-size:0.76rem;">Enlaces de origen se incluirán en Jira. Los archivos adjuntos se guardan en QA Forge.</div>
             </div>
           </div>
           <div class="tp-origin-grid">
