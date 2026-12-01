@@ -1,0 +1,3152 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QA Force</title>
+  <link rel="icon" type="image/svg+xml" href="/qa-force-icon.svg">
+  <style>
+    :root[data-theme="dark"] {
+      --bg: #090d16;
+      --surface: #131d31;
+      --surface-hover: #1b2845;
+      --border: #223354;
+      --text: #f1f5f9;
+      --muted: #8b9bb4;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --pass: #10b981;
+      --fail: #f43f5e;
+      --run: #f59e0b;
+      --idle-stripe: #475569;
+      --purple: #8b5cf6;
+      --purple-hover: #7c3aed;
+      --log-err-bg: rgba(244, 63, 94, 0.16);
+      --log-err-border: #f43f5e;
+      --log-err-text: #fda4af;
+    }
+
+    :root[data-theme="light"] {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-hover: #f1f5f9;
+      --border: #e8edf5;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --pass: #059669;
+      --fail: #e11d48;
+      --run: #d97706;
+      --idle-stripe: #94a3b8;
+      --purple: #7c3aed;
+      --purple-hover: #6d28d9;
+      --log-err-bg: rgba(225, 29, 72, 0.12);
+      --log-err-border: #e11d48;
+      --log-err-text: #be123c;
+    }
+
+    * { box-sizing: border-box; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
+    body {
+      background:
+        radial-gradient(ellipse at 12% 0%, rgba(59,130,246,0.1), transparent 34rem),
+        radial-gradient(ellipse at 88% 8%, rgba(139,92,246,0.08), transparent 30rem),
+        var(--bg);
+      color: var(--text); margin: 0; padding: clamp(18px, 3vw, 42px);
+      transition: background 0.3s, color 0.3s; min-height: 100vh;
+    }
+
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--border); padding: 0 0 22px; margin: 0 auto 28px;
+      flex-wrap: wrap; gap: 18px; max-width: 1680px;
+    }
+    .brand-box { display: flex; align-items: center; gap: 15px; min-width: 0; }
+    .brand-logo {
+      width: 52px; height: 52px; border-radius: 15px; object-fit: cover;
+      border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24); flex-shrink: 0;
+    }
+    h1 { margin: 0; font-size: clamp(1.25rem, 2vw, 1.65rem); font-weight: 750; letter-spacing: -0.035em; }
+    .subtitle { color: var(--muted); font-size: 0.84rem; margin-top: 5px; }
+
+    .header-btns { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+
+    .dropdown-wrap { position: relative; }
+    .dropdown-menu {
+      display: none;
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      min-width: 220px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 6px;
+      box-shadow: 0 18px 35px rgba(0, 0, 0, 0.35);
+      z-index: 80;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .dropdown-menu.open { display: flex; }
+    .dropdown-item {
+      width: 100%;
+      justify-content: flex-start;
+      background: transparent;
+      color: var(--text);
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+    .dropdown-item:hover { background: var(--surface-hover); transform: none; }
+
+    .kpi-container { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 0 auto 22px; max-width: 1680px; }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 18px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.08);
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .kpi-card:hover { border-color: var(--primary); transform: translateY(-2px); }
+    .kpi-title { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; font-weight: 700; letter-spacing: 0.05em; }
+    .kpi-value { font-size: 1.75rem; font-weight: 800; }
+    .kpi-sub { font-size: 0.78rem; color: var(--muted); }
+
+    .controls-bar {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px 18px; display: flex; gap: 12px; margin: 0 auto 22px; flex-wrap: wrap; align-items: center;
+      max-width: 1680px;
+      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.08);
+    }
+    .controls-bar input[type="text"], .controls-bar select {
+      background: var(--bg); border: 1px solid var(--border); color: var(--text);
+      padding: 9px 12px; border-radius: 8px; font-size: 0.86rem; outline: none; min-width: 170px; flex: 1;
+      transition: border-color 0.2s;
+    }
+    .controls-bar input[type="text"]:focus, .controls-bar select:focus { border-color: var(--primary); }
+
+    .quick-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; width: 100%; padding-top: 6px; border-top: 1px solid var(--border); }
+    .chip-btn {
+      background: var(--bg); border: 1px solid var(--border); color: var(--muted);
+      padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+    }
+    .chip-btn.active {
+      background: rgba(59, 130, 246, 0.16);
+      border-color: var(--primary);
+      color: var(--text);
+    }
+    .batch-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(390px, 100%), 1fr)); gap: 20px; align-items: stretch; max-width: 1680px; margin: 0 auto; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; position: relative; overflow: hidden;
+      box-shadow: 0 8px 14px -4px rgba(0,0,0,0.14); transition: all 0.22s ease; min-width: 0;
+    }
+    .card::before {
+      content: ''; position: absolute; top: 0; left: 0; width: 5px; height: 100%;
+      background: var(--idle-stripe); transition: background 0.25s ease;
+    }
+    .card.status-PASS::before { background: var(--pass); }
+    .card.status-FAILED::before { background: var(--fail); }
+    .card.status-RUNNING::before { background: var(--run); }
+    .card.status-IDLE::before { background: var(--idle-stripe); }
+    .card:hover { border-color: var(--primary); box-shadow: 0 12px 20px -4px rgba(0,0,0,0.22); }
+
+    .card-header {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      min-height: 34px;
+    }
+    .card-title-row {
+      display: flex; align-items: center; gap: 8px;
+      min-width: 0; flex: 1;
+    }
+    .batch-check { width: 15px; height: 15px; cursor: pointer; accent-color: var(--primary); flex-shrink: 0; }
+    .folder-icon { flex-shrink: 0; font-size: 1rem; line-height: 1; }
+    .title-text {
+      font-size: 1.04rem; font-weight: 700; color: var(--text);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      min-width: 0; flex: 1;
+    }
+    .stack-pill {
+      font-size: 0.68rem; background: rgba(59,130,246,0.12); color: var(--primary);
+      padding: 3px 7px; border-radius: 5px; font-weight: 700;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .card-status-group { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    .badge { padding: 4px 10px; border-radius: 20px; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+    .badge.IDLE { background: var(--surface-hover); color: var(--muted); border: 1px solid var(--border); }
+    .badge.PASS { background: rgba(16, 185, 129, 0.15); color: var(--pass); border: 1px solid rgba(16, 185, 129, 0.3); }
+    .badge.FAILED { background: rgba(244, 63, 94, 0.15); color: var(--fail); border: 1px solid rgba(244, 63, 94, 0.3); }
+    .badge.RUNNING { background: rgba(245, 158, 11, 0.2); color: var(--run); border: 1px solid rgba(245, 158, 11, 0.45); animation: pulse 1.5s infinite; }
+
+    .live-timer {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--run);
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    @keyframes pulse {
+      0% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.65; transform: scale(0.98); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    .card-submeta {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      min-height: 26px;
+    }
+    .group-badge {
+      background: rgba(59, 130, 246, 0.12); color: var(--primary); border: 1px solid rgba(59, 130, 246, 0.25);
+      padding: 2px 9px; border-radius: 6px; font-size: 0.73rem; font-weight: 700;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px;
+    }
+    .duration-label { font-size: 0.76rem; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+
+    .preview-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      max-height: 130px;
+      overflow: hidden;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      cursor: zoom-in;
+      flex-shrink: 0;
+    }
+    .preview-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      display: block;
+      transition: transform 0.25s ease, filter 0.25s ease;
+    }
+    .preview-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to top, rgba(9, 13, 22, 0.82), rgba(9, 13, 22, 0.18));
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: 8px 12px;
+      color: #f8fafc;
+      font-size: 0.76rem;
+      font-weight: 600;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .preview-box:hover img { transform: scale(1.03); filter: brightness(0.85); }
+    .preview-box:hover .preview-overlay { opacity: 1; }
+
+    .meta {
+      font-size: 0.79rem; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      background: var(--bg); padding: 7px 11px; border-radius: 8px; border: 1px solid var(--border);
+      min-height: 32px;
+    }
+    .meta span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .schedule-compact {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      align-items: center; gap: 16px; min-height: 76px; padding: 12px 14px;
+      border: 1px solid var(--border); border-radius: 14px;
+      background: linear-gradient(135deg, color-mix(in srgb, var(--surface) 92%, var(--primary) 8%), color-mix(in srgb, var(--bg) 78%, transparent));
+    }
+    .schedule-info {
+      display: flex; align-items: center; gap: 11px; min-width: 0;
+    }
+    .schedule-icon {
+      display: grid; place-items: center; flex: 0 0 38px; height: 38px;
+      border: 1px solid color-mix(in srgb, var(--primary) 20%, var(--border));
+      border-radius: 11px; background: color-mix(in srgb, var(--primary) 12%, transparent);
+      color: var(--primary); font-size: 1rem;
+    }
+    .schedule-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .schedule-copy strong { color: var(--text); font-size: 0.8rem; font-weight: 750; }
+    .schedule-copy span { color: var(--muted); font-size: 0.69rem; line-height: 1.35; }
+    .schedule-controls { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .schedule-info .switch { margin-left: auto; }
+    .schedule-compact .switch {
+      position: relative; display: inline-block; width: 38px; height: 22px; flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; cursor: pointer; inset: 0; background: var(--surface-hover);
+      border: 1px solid var(--border); transition: 0.2s; border-radius: 999px;
+    }
+    .slider:before {
+      position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px;
+      background: var(--muted); transition: 0.2s; border-radius: 50%;
+    }
+    .switch input:checked + .slider { background: rgba(16, 185, 129, 0.22); border-color: var(--pass); }
+    .switch input:checked + .slider:before { transform: translateX(16px); background: var(--pass); }
+
+    .schedule-compact select {
+      min-height: 40px; flex: 1; min-width: 0; padding: 8px 11px;
+      border: 1px solid var(--border); border-radius: 10px;
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      color: var(--text); font-size: 0.76rem; outline: none; cursor: pointer;
+    }
+    .schedule-save {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 40px; flex-shrink: 0; padding: 0 12px; border-radius: 10px;
+      font-size: 0.74rem; white-space: nowrap;
+    }
+    .schedule-save-icon { font-size: 0.82rem; opacity: 0.9; }
+
+    .history-compact {
+      display: flex; flex-direction: column; gap: 10px; min-width: 0;
+      padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px;
+      color: var(--muted); background: var(--bg);
+    }
+    .history-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+    .history-title { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .history-icon {
+      display: grid; place-items: center; flex: 0 0 32px; height: 32px;
+      border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border));
+      border-radius: 10px; background: color-mix(in srgb, var(--primary) 10%, transparent);
+      color: var(--primary); font-size: 1rem;
+    }
+    .history-title-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .history-title-copy strong { color: var(--text); font-size: 0.76rem; font-weight: 750; }
+    .history-title-copy span { color: var(--muted); font-size: 0.66rem; }
+    .history-summary { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .history-count {
+      display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px;
+      border: 1px solid var(--border); border-radius: 8px; font-size: 0.64rem; font-weight: 750;
+    }
+    .history-count.PASS { color: var(--pass); background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.22); }
+    .history-count.FAILED { color: var(--fail); background: rgba(244, 63, 94, 0.1); border-color: rgba(244, 63, 94, 0.22); }
+    .micro-history { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; min-width: 0; }
+    .history-run {
+      display: flex; align-items: center; gap: 6px; min-width: 0; padding: 7px 8px;
+      border: 1px solid var(--border); border-radius: 10px; background: color-mix(in srgb, var(--surface) 75%, transparent);
+    }
+    .history-run.PASS { border-color: rgba(16, 185, 129, 0.2); }
+    .history-run.FAILED { border-color: rgba(244, 63, 94, 0.2); }
+    .history-run-mark {
+      display: grid; place-items: center; flex: 0 0 18px; height: 18px;
+      border-radius: 6px; font-size: 0.68rem; font-weight: 850;
+    }
+    .history-run.PASS .history-run-mark { color: var(--pass); background: rgba(16, 185, 129, 0.14); }
+    .history-run.FAILED .history-run-mark { color: var(--fail); background: rgba(244, 63, 94, 0.14); }
+    .history-run-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .history-run-copy strong { overflow: hidden; color: var(--text); font-size: 0.61rem; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+    .history-run-copy small {
+      overflow: hidden; color: var(--muted); font-size: 0.58rem; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .history-empty { padding: 8px 0 2px; color: var(--muted); font-size: 0.72rem; }
+
+    .actions-group { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+    .actions-primary { display: flex; gap: 7px; align-items: center; }
+    .actions-primary .btn-sec { white-space: nowrap; flex-shrink: 0; }
+    .actions-secondary {
+      display: flex; gap: 6px; justify-content: space-between; align-items: center;
+      border-top: 1px solid var(--border); padding-top: 9px;
+    }
+
+    button {
+      cursor: pointer; border: none; border-radius: 8px; padding: 8px 12px; font-size: 0.8rem;
+      font-weight: 600; transition: all 0.18s; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    button:active { transform: translateY(0); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; transform: none; filter: none; }
+
+    .btn-run { background: var(--primary); color: white; flex: 1; min-width: 0; font-weight: 700; box-shadow: 0 2px 6px rgba(59,130,246,0.28); white-space: nowrap; }
+    .btn-sec { background: var(--surface-hover); color: var(--text); border: 1px solid var(--border); }
+    .btn-save { background: var(--pass); color: white; font-weight: 700; }
+    .btn-config { background: rgba(139, 92, 246, 0.14); color: var(--purple); border: 1px solid rgba(139, 92, 246, 0.3); white-space: nowrap; }
+
+    .btn-ghost-danger {
+      background: transparent; color: var(--muted); border: 1px solid transparent;
+      padding: 6px 8px; font-size: 0.78rem; border-radius: 7px;
+    }
+    .btn-ghost-danger:hover {
+      background: rgba(244, 63, 94, 0.1);
+      border-color: rgba(244, 63, 94, 0.28);
+      color: var(--fail);
+      filter: none;
+    }
+
+    .btn-danger {
+      background: var(--fail); color: #ffffff; font-weight: 700;
+      box-shadow: 0 4px 12px rgba(244, 63, 94, 0.28);
+    }
+    .btn-danger:hover { filter: brightness(1.08); }
+
+    .btn-primary-action {
+      background: var(--purple); color: white; font-weight: 700;
+      box-shadow: 0 4px 12px rgba(139,92,246,0.28); padding: 9px 15px; border-radius: 9px;
+    }
+    .btn-primary-action:hover { background: var(--purple-hover); }
+
+    #toastContainer { position: fixed; bottom: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; }
+    .toast {
+      background: var(--surface); border: 1px solid var(--border); color: var(--text);
+      padding: 12px 18px; border-radius: 10px; font-size: 0.85rem;
+      box-shadow: 0 10px 15px -3px rgba(0,0,0,0.3); display: flex; align-items: center; gap: 10px;
+      animation: slideIn 0.25s ease;
+    }
+    .toast.success { border-color: var(--pass); background: rgba(16, 185, 129, 0.12); }
+    .toast.error { border-color: var(--fail); background: rgba(244, 63, 94, 0.12); }
+    @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+    .modal { display: none; position: fixed; inset: 0; background: rgba(5, 8, 17, 0.85); backdrop-filter: blur(4px); z-index: 100; padding: 28px; overflow-y: auto; }
+    .modal.open { display: flex; justify-content: center; align-items: flex-start; }
+    .modal-content {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      max-width: 980px; width: 100%; padding: 26px; display: flex; flex-direction: column; gap: 18px;
+      box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5);
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 14px; }
+
+    .confirm-modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(5, 8, 17, 0.82); backdrop-filter: blur(5px);
+      z-index: 600; justify-content: center; align-items: center; padding: 24px;
+    }
+    .confirm-modal-overlay.open { display: flex; }
+    .confirm-modal-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      max-width: 440px; width: 100%; padding: 24px;
+      display: flex; flex-direction: column; gap: 14px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55);
+      animation: confirmPop 0.16s ease-out;
+    }
+    @keyframes confirmPop {
+      from { transform: scale(0.96); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .confirm-modal-title { margin: 0; font-size: 1.15rem; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .confirm-modal-msg { margin: 0; font-size: 0.9rem; color: var(--text); line-height: 1.5; }
+    .confirm-modal-detail {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; font-size: 0.8rem; color: var(--muted);
+    }
+    .confirm-modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+
+    .log-viewer {
+      background: var(--bg); padding: 14px; border-radius: 10px; border: 1px solid var(--border);
+      overflow: auto; max-height: 400px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.8rem; line-height: 1.5;
+    }
+    .log-line { padding: 1px 6px; border-radius: 4px; white-space: pre-wrap; word-break: break-word; }
+    .log-line.is-error {
+      background: var(--log-err-bg);
+      border-left: 3px solid var(--log-err-border);
+      color: var(--log-err-text);
+      font-weight: 600;
+    }
+
+    .evidence-thumb {
+      width: 100%; height: 150px; object-fit: cover; border-radius: 8px;
+      border: 1px solid var(--border); cursor: zoom-in;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .evidence-thumb:hover { transform: scale(1.02); border-color: var(--primary); }
+    .evidence-caption { font-size: 0.72rem; color: var(--muted); margin-top: 6px; word-break: break-all; text-align: center; }
+
+    .lightbox {
+      display: none; position: fixed; inset: 0; background: rgba(3, 6, 14, 0.94);
+      backdrop-filter: blur(6px); z-index: 500; flex-direction: column;
+      justify-content: space-between; padding: 20px 28px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; color: #f8fafc; z-index: 520; }
+    .lightbox-title { font-size: 0.92rem; font-weight: 600; word-break: break-all; }
+    .lightbox-controls { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .lightbox-stage { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; overflow: auto; margin: 14px 0; border-radius: 12px; }
+    .lightbox-img-wrap { display: flex; align-items: center; justify-content: center; min-width: 100%; min-height: 100%; }
+    .lightbox-img {
+      max-width: 92%; max-height: 78vh; border-radius: 8px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65); transition: transform 0.2s ease;
+      transform-origin: center center; user-select: none;
+    }
+    .lightbox-img.zoomed-in { cursor: zoom-out; max-width: none; max-height: none; }
+    .lightbox-img:not(.zoomed-in) { cursor: zoom-in; }
+    .lightbox-nav {
+      position: fixed; top: 50%; transform: translateY(-50%);
+      background: rgba(19, 29, 49, 0.88); border: 1px solid rgba(148, 163, 184, 0.35);
+      color: #f8fafc; width: 48px; height: 56px; border-radius: 12px;
+      font-size: 1.4rem; z-index: 520; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .lightbox-nav.prev { left: 20px; }
+    .lightbox-nav.next { right: 20px; }
+    .lightbox-bottom { display: flex; justify-content: center; align-items: center; gap: 12px; color: #94a3b8; font-size: 0.8rem; flex-wrap: wrap; }
+
+    .editor-file-tabs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .editor-toolbar {
+      display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      background: var(--bg); padding: 8px 12px; border-radius: 9px; border: 1px solid var(--border);
+    }
+    .editor-find-group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .editor-find-input {
+      background: var(--surface); border: 1px solid var(--border); color: var(--text);
+      padding: 6px 10px; border-radius: 7px; font-size: 0.8rem; outline: none; min-width: 180px;
+    }
+    .editor-find-input:focus { border-color: var(--primary); }
+    .dirty-pill {
+      font-size: 0.72rem; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+      background: rgba(245, 158, 11, 0.16); color: var(--run); border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+    .clean-pill {
+      font-size: 0.72rem; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14); color: var(--pass); border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .dropzone { border: 2px dashed var(--border); border-radius: 10px; padding: 20px; text-align: center; background: var(--bg); cursor: pointer; color: var(--muted); transition: all 0.2s; }
+    .dropzone:hover { border-color: var(--primary); color: var(--text); background: rgba(59,130,246,0.03); }
+
+    .env-table { width: 100%; border-collapse: collapse; }
+    .env-table th, .env-table td { padding: 10px; border-bottom: 1px solid var(--border); text-align: left; font-size: 0.85rem; }
+    .env-table input { background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 6px; width: 100%; outline: none; }
+    .empty { text-align: center; padding: 70px 20px; color: var(--muted); border: 2px dashed var(--border); border-radius: 16px; grid-column: 1/-1; background: var(--surface); }
+
+    .spinner-box { display: none; flex-direction: column; gap: 12px; background: rgba(139, 92, 246, 0.1); border: 1px solid rgba(139, 92, 246, 0.3); padding: 16px; border-radius: 10px; margin-top: 10px; }
+    .spinner-row { display: flex; align-items: center; gap: 14px; }
+    .spinner { border: 3px solid rgba(255,255,255,0.1); width: 24px; height: 24px; border-radius: 50%; border-left-color: var(--purple); animation: spin 0.8s linear infinite; flex-shrink: 0; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+    .progress-track { width: 100%; height: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--primary), var(--purple)); transition: width 0.35s ease; }
+    .progress-status-text { font-size: 0.85rem; font-weight: 600; color: var(--text); }
+    .progress-percent-text { font-size: 0.78rem; color: var(--muted); }
+
+    .csv-preview-table { width: 100%; border-collapse: collapse; margin-top: 10px; background: var(--bg); border-radius: 8px; overflow: hidden; }
+    .csv-preview-table th, .csv-preview-table td { padding: 10px 12px; border: 1px solid var(--border); text-align: left; font-size: 0.8rem; }
+    .csv-preview-table th { background: var(--surface-hover); color: var(--text); font-weight: 700; }
+
+    .theme-toggle {
+      background: var(--surface); border: 1px solid var(--border); color: var(--text);
+      padding: 10px 14px; border-radius: 10px; cursor: pointer; font-size: 0.84rem;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .theme-toggle:hover { border-color: var(--primary); background: var(--surface-hover); }
+
+    .import-workspace {
+      max-width: 1680px; margin: 0 auto 24px; overflow: hidden;
+      border: 1px solid rgba(96,165,250,0.28); border-radius: 20px;
+      background:
+        radial-gradient(ellipse at 100% 0%, rgba(139,92,246,0.17), transparent 34rem),
+        linear-gradient(115deg, rgba(59,130,246,0.12), transparent 62%),
+        var(--surface);
+      box-shadow: 0 18px 50px rgba(0,0,0,0.13);
+    }
+    .import-workspace-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 24px;
+      padding: clamp(22px, 3vw, 34px);
+    }
+    .import-workspace-copy { display: flex; align-items: flex-start; gap: 18px; min-width: 0; }
+    .import-workspace-icon {
+      display: grid; place-items: center; flex: 0 0 54px; height: 54px; border-radius: 16px;
+      color: #fff; font-size: 1.45rem;
+      background: linear-gradient(145deg, var(--primary), var(--purple));
+      box-shadow: 0 10px 24px rgba(59,130,246,0.25);
+    }
+    .import-eyebrow { margin: 0 0 7px; color: var(--primary); font-size: 0.69rem; font-weight: 800; letter-spacing: 0.13em; text-transform: uppercase; }
+    .import-workspace h2 { margin: 0; font-size: clamp(1.15rem, 2.4vw, 1.65rem); letter-spacing: -0.035em; line-height: 1.2; }
+    .import-workspace-description { margin: 8px 0 0; color: var(--muted); font-size: 0.9rem; line-height: 1.6; max-width: 680px; }
+    .import-workspace-action { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+    .import-flow-hint { color: var(--muted); font-size: 0.78rem; white-space: nowrap; }
+    .import-toggle {
+      display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+      min-height: 46px; padding: 0 18px; border: 0; border-radius: 11px;
+      background: linear-gradient(120deg, var(--primary), var(--purple)); color: #fff;
+      font-size: 0.88rem; font-weight: 750; cursor: pointer;
+      box-shadow: 0 8px 20px rgba(59,130,246,0.2); transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .import-toggle:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(59,130,246,0.28); }
+    .import-toggle:focus-visible, .theme-toggle:focus-visible, .import-close:focus-visible {
+      outline: 3px solid rgba(96,165,250,0.55); outline-offset: 3px;
+    }
+    .import-panel { padding: 0 clamp(22px, 3vw, 34px) 30px; }
+    .import-panel[hidden] { display: none; }
+    .import-panel-inner { padding-top: 24px; border-top: 1px solid var(--border); }
+    .import-panel-title { margin: 0 0 18px; font-size: 1rem; }
+    .import-form-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+    .import-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .import-field label { color: var(--muted); font-size: 0.78rem; font-weight: 700; }
+    .import-field input[type="text"], .import-field textarea, .import-field select {
+      width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px;
+      outline: none; background: var(--bg); color: var(--text); font-size: 0.88rem;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .import-field input[type="text"]:focus, .import-field textarea:focus, .import-field select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(59,130,246,0.12); }
+    .import-field select:disabled { opacity: 0.72; cursor: wait; }
+    .import-field textarea { min-height: 138px; resize: vertical; font: 0.82rem/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .import-file-label {
+      display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 14px;
+      border: 1px dashed var(--border); border-radius: 10px; background: var(--bg);
+      color: var(--text); font-size: 0.85rem; cursor: pointer; transition: border-color 0.2s, background 0.2s;
+    }
+    .import-file-label:hover { border-color: var(--primary); background: var(--surface-hover); }
+    .import-file-label input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+    .import-content-field { grid-column: 1 / -1; }
+    .qa-library-search-row { display: flex; align-items: center; gap: 10px; }
+    .qa-library-search-row input { flex: 1; min-width: 0; }
+    .qa-library-status { min-height: 1.2em; margin: 0; color: var(--muted); font-size: 0.78rem; }
+    .qa-library-selected, .gherkin-review {
+      display: flex; flex-direction: column; gap: 14px; margin-top: 20px;
+      padding: 18px; border: 1px solid var(--border); border-radius: 13px;
+      background: color-mix(in srgb, var(--surface) 92%, var(--primary));
+    }
+    .qa-library-selected[hidden], .gherkin-review[hidden] { display: none; }
+    .qa-library-selected-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+    .qa-library-selected-header h4, .gherkin-review h4 { margin: 0; font-size: 0.98rem; }
+    .qa-library-step-list { display: grid; gap: 8px; margin: 0; padding-left: 26px; }
+    .qa-library-step-list li { padding: 9px 11px; border-radius: 9px; background: var(--surface); }
+    .qa-library-step-list p { margin: 3px 0 0; color: var(--muted); font-size: 0.78rem; line-height: 1.45; }
+    .gherkin-review > label { color: var(--muted); font-size: 0.78rem; font-weight: 700; }
+    .gherkin-review textarea {
+      width: 100%; min-height: 320px; resize: vertical; padding: 14px;
+      border: 1px solid var(--border); border-radius: 10px; outline: none;
+      background: var(--bg); color: var(--text);
+      font: 0.84rem/1.65 ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .gherkin-review textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(59,130,246,0.12); }
+    .import-panel-footer { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 18px; }
+    .import-panel-note { margin: 0; color: var(--muted); font-size: 0.78rem; line-height: 1.5; }
+    .import-panel-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .import-close {
+      padding: 10px 14px; border: 1px solid var(--border); border-radius: 9px;
+      background: transparent; color: var(--muted); font-size: 0.82rem; cursor: pointer;
+    }
+    .import-close:hover { background: var(--surface-hover); color: var(--text); }
+
+    @media (max-width: 760px) {
+      body { padding: 18px 14px 28px; }
+      header { align-items: flex-start; margin-bottom: 20px; }
+      .header-btns { width: 100%; justify-content: space-between; }
+      .view-switcher { flex: 1; }
+      .view-tab-btn { flex: 1; padding-inline: 8px; }
+      .import-workspace-head { align-items: flex-start; flex-direction: column; gap: 20px; }
+      .import-workspace-action { width: 100%; justify-content: space-between; flex-wrap: wrap; }
+      .import-form-grid { grid-template-columns: 1fr; }
+      .import-content-field { grid-column: auto; }
+      .qa-library-search-row { align-items: stretch; flex-direction: column; }
+      .qa-library-selected-header { flex-direction: column; }
+      .import-panel-footer { align-items: flex-start; flex-direction: column; }
+      .import-panel-actions { width: 100%; }
+      .import-panel-actions button { flex: 1; }
+      .grid { grid-template-columns: minmax(0, 1fr); }
+      .controls-bar input[type="text"], .controls-bar select { min-width: min(100%, 220px); }
+    }
+    @media (max-width: 420px) {
+      .brand-logo { width: 44px; height: 44px; }
+      .import-workspace-copy { gap: 12px; }
+      .import-workspace-icon { flex-basis: 44px; height: 44px; border-radius: 13px; }
+      .import-flow-hint { display: none; }
+      .batch-actions { margin-left: 0; }
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0a0f1b;
+      --surface: #111a2a;
+      --surface-hover: #19263a;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #edf3ff;
+      --muted: #93a2b9;
+      --primary: #67a8ff;
+      --primary-hover: #478cf0;
+      --purple: #a78bfa;
+      --purple-hover: #9272f4;
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f3f6fb;
+      --surface: #ffffff;
+      --surface-hover: #f0f4fa;
+      --border: rgba(71, 85, 105, 0.15);
+      --text: #172238;
+      --muted: #64728a;
+      --primary: #3974e8;
+      --primary-hover: #285fcf;
+      --purple: #7654d9;
+      --purple-hover: #6243c4;
+    }
+    body {
+      background:
+        radial-gradient(ellipse at 10% -12%, rgba(74, 139, 255, 0.14), transparent 38rem),
+        radial-gradient(ellipse at 92% 3%, rgba(154, 116, 255, 0.09), transparent 34rem),
+        var(--bg);
+      letter-spacing: -0.008em;
+    }
+    header {
+      position: relative;
+      border-bottom-color: var(--border);
+      padding-bottom: 24px;
+      margin-bottom: 30px;
+    }
+    .brand-logo {
+      border-radius: 16px;
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.2), 0 0 0 5px rgba(103, 168, 255, 0.055);
+    }
+    .subtitle { letter-spacing: 0.005em; }
+    .theme-toggle {
+      border-radius: 12px;
+      padding: 10px 15px;
+      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.07);
+    }
+    .view-switcher {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 4px !important;
+      gap: 5px !important;
+      border-radius: 14px !important;
+      background: color-mix(in srgb, var(--surface) 82%, transparent) !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.035), 0 4px 14px rgba(15,23,42,0.08);
+    }
+    .view-tab-btn {
+      min-height: 38px;
+      padding: 8px 15px !important;
+      border-radius: 10px !important;
+      transition: color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+    }
+    .view-tab-btn:not(.active):hover { color: var(--text); background: var(--surface-hover); }
+    .view-tab-btn.active {
+      background: linear-gradient(135deg, var(--primary), #7a7af5) !important;
+      color: #fff !important;
+      box-shadow: 0 4px 12px rgba(59, 130, 246, 0.22);
+    }
+    @media (max-width: 760px) {
+      .view-switcher {
+        position: static;
+        transform: none;
+      }
+    }
+    .import-workspace {
+      border-color: color-mix(in srgb, var(--primary) 23%, var(--border));
+      border-radius: 23px;
+      background:
+        radial-gradient(ellipse at 100% 0%, rgba(155, 116, 255, 0.13), transparent 33rem),
+        linear-gradient(115deg, rgba(80, 145, 255, 0.1), transparent 58%),
+        var(--surface);
+      box-shadow: 0 20px 55px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255,255,255,0.04);
+    }
+    .import-workspace-icon {
+      border-radius: 18px;
+      background: linear-gradient(145deg, #5ca4ff, #8b70ef);
+      box-shadow: 0 10px 25px rgba(77, 125, 232, 0.25), inset 0 1px 0 rgba(255,255,255,0.28);
+    }
+    .import-eyebrow { color: var(--primary); }
+    .import-workspace h2 { letter-spacing: -0.045em; }
+    .import-toggle, .btn-primary-action {
+      background: linear-gradient(125deg, #4d8df1, #8062df);
+      box-shadow: 0 7px 18px rgba(88, 105, 217, 0.2), inset 0 1px 0 rgba(255,255,255,0.18);
+    }
+    .import-toggle:hover, .btn-primary-action:hover {
+      background: linear-gradient(125deg, #397ce5, #7253d3);
+      box-shadow: 0 10px 23px rgba(88, 105, 217, 0.28), inset 0 1px 0 rgba(255,255,255,0.18);
+    }
+    .import-panel-inner { border-top-color: color-mix(in srgb, var(--border) 80%, transparent); }
+    .import-field input[type="text"], .import-field textarea,
+    .controls-bar input[type="text"], .controls-bar select {
+      border-color: var(--border);
+      border-radius: 11px;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+    }
+    .import-field input[type="text"]:focus, .import-field textarea:focus,
+    .controls-bar input[type="text"]:focus, .controls-bar select:focus {
+      border-color: color-mix(in srgb, var(--primary) 72%, var(--border));
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 13%, transparent);
+    }
+    .import-file-label {
+      border-color: color-mix(in srgb, var(--primary) 30%, var(--border));
+      border-radius: 11px;
+      transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+    }
+    .import-file-label:hover {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 10%, transparent);
+    }
+    .kpi-card {
+      position: relative;
+      overflow: hidden;
+      min-height: 132px;
+      padding: 21px 22px;
+      border-color: var(--border);
+      border-radius: 18px;
+      background: linear-gradient(155deg, color-mix(in srgb, var(--surface) 96%, var(--primary)), var(--surface) 70%);
+      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.055), inset 0 1px 0 rgba(255,255,255,0.045);
+    }
+    .kpi-card::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 22px;
+      width: 34px;
+      height: 2px;
+      border-radius: 0 0 4px 4px;
+      background: linear-gradient(90deg, var(--primary), var(--purple));
+      opacity: 0.82;
+    }
+    .kpi-card:hover {
+      border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
+      transform: translateY(-3px);
+      box-shadow: 0 14px 28px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255,255,255,0.055);
+    }
+    .kpi-title { letter-spacing: 0.09em; }
+    .kpi-value { letter-spacing: -0.045em; }
+    .controls-bar {
+      border-color: var(--border);
+      border-radius: 17px;
+      background: color-mix(in srgb, var(--surface) 94%, transparent);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.045), inset 0 1px 0 rgba(255,255,255,0.04);
+    }
+    .chip-btn {
+      border-color: var(--border);
+      border-radius: 10px;
+      transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+    }
+    .chip-btn:hover { color: var(--text); border-color: color-mix(in srgb, var(--primary) 42%, var(--border)); }
+    .chip-btn.active {
+      border-color: color-mix(in srgb, var(--primary) 36%, var(--border));
+      background: color-mix(in srgb, var(--primary) 13%, var(--surface));
+      color: var(--primary);
+    }
+    .card {
+      border-color: var(--border);
+      border-radius: 19px;
+      background: linear-gradient(155deg, color-mix(in srgb, var(--surface) 97%, var(--primary)), var(--surface) 58%);
+      box-shadow: 0 10px 27px rgba(15, 23, 42, 0.075), inset 0 1px 0 rgba(255,255,255,0.035);
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+    .card::before { width: 3px; opacity: 0.9; }
+    .card:hover {
+      border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
+      transform: translateY(-4px);
+      box-shadow: 0 18px 35px rgba(15, 23, 42, 0.13), inset 0 1px 0 rgba(255,255,255,0.05);
+    }
+    body {
+      background:
+        radial-gradient(ellipse at 12% 0%, color-mix(in srgb, var(--primary) 12%, transparent), transparent 40rem),
+        radial-gradient(ellipse at 93% 16%, color-mix(in srgb, var(--purple) 9%, transparent), transparent 34rem),
+        linear-gradient(rgba(148, 163, 184, 0.018) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.018) 1px, transparent 1px),
+        var(--bg);
+      background-size: auto, auto, 40px 40px, 40px 40px, auto;
+    }
+    header {
+      position: relative;
+      padding-bottom: 26px;
+      margin-bottom: 32px;
+    }
+    header::after {
+      content: '';
+      position: absolute;
+      bottom: -1px;
+      left: 0;
+      width: min(220px, 42vw);
+      height: 1px;
+      background: linear-gradient(90deg, var(--primary), color-mix(in srgb, var(--purple) 50%, transparent), transparent);
+    }
+    h1 {
+      background: linear-gradient(100deg, var(--text) 12%, color-mix(in srgb, var(--primary) 56%, var(--text)) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .import-workspace {
+      position: relative;
+      isolation: isolate;
+      border-color: color-mix(in srgb, var(--primary) 25%, var(--border));
+      background:
+        radial-gradient(ellipse at 96% 0%, color-mix(in srgb, var(--purple) 18%, transparent), transparent 27rem),
+        radial-gradient(ellipse at 0% 100%, color-mix(in srgb, var(--primary) 12%, transparent), transparent 30rem),
+        linear-gradient(135deg, color-mix(in srgb, var(--surface) 97%, var(--primary)), var(--surface) 58%);
+      box-shadow: 0 24px 70px rgba(8, 15, 32, 0.14), inset 0 1px 0 rgba(255,255,255,0.055);
+    }
+    .import-workspace::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      width: 250px;
+      height: 250px;
+      top: -165px;
+      right: 12%;
+      border: 1px solid color-mix(in srgb, var(--primary) 14%, transparent);
+      border-radius: 50%;
+      box-shadow: 0 0 0 28px color-mix(in srgb, var(--primary) 3%, transparent), 0 0 0 58px color-mix(in srgb, var(--primary) 2%, transparent);
+      pointer-events: none;
+    }
+    .import-workspace-head { min-height: 178px; }
+    .import-workspace-icon {
+      flex-basis: 60px;
+      height: 60px;
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 19px;
+      font-size: 1.55rem;
+    }
+    .import-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .import-eyebrow::before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--pass);
+      box-shadow: 0 0 12px color-mix(in srgb, var(--pass) 65%, transparent);
+    }
+    .import-workspace-description { max-width: 720px; }
+    .import-toggle {
+      min-height: 48px;
+      padding-inline: 20px;
+      border: 1px solid rgba(255,255,255,0.14);
+      letter-spacing: 0.005em;
+    }
+    .import-panel-inner { padding-top: 28px; }
+    .import-panel-title { letter-spacing: -0.02em; }
+    .import-panel-note { max-width: 520px; }
+    .kpi-container { gap: 18px; margin-bottom: 26px; }
+    .kpi-card {
+      min-height: 144px;
+      justify-content: center;
+      padding: 23px 24px;
+      border-radius: 19px;
+      background:
+        radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--primary) 7%, transparent), transparent 15rem),
+        linear-gradient(145deg, color-mix(in srgb, var(--surface) 97%, var(--primary)), var(--surface));
+    }
+    .kpi-card::after { left: 24px; width: 42px; height: 3px; }
+    .kpi-title { font-size: 0.68rem; }
+    .kpi-value { font-size: clamp(1.7rem, 3vw, 2.15rem); }
+    .kpi-sub { margin-top: 1px; }
+    .controls-bar {
+      gap: 13px;
+      padding: 17px 19px;
+      margin-bottom: 25px;
+      border-radius: 18px;
+      backdrop-filter: blur(14px);
+    }
+    .controls-bar input[type="text"], .controls-bar select {
+      min-height: 43px;
+      background-color: color-mix(in srgb, var(--bg) 84%, var(--surface));
+    }
+    .quick-filters { gap: 9px; padding-top: 13px; }
+    .chip-btn { padding: 7px 12px; }
+    .grid { gap: 21px; }
+    .card {
+      gap: 14px;
+      padding: 22px 23px;
+      container-type: inline-size;
+      background:
+        radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--primary) 6%, transparent), transparent 17rem),
+        linear-gradient(145deg, color-mix(in srgb, var(--surface) 98%, var(--primary)), var(--surface) 68%);
+    }
+    .card::before {
+      width: 3px;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--idle-stripe) 60%, var(--primary)), var(--idle-stripe));
+    }
+    .card.status-PASS::before { background: linear-gradient(180deg, #34d399, var(--pass)); }
+    .card.status-FAILED::before { background: linear-gradient(180deg, #fb7185, var(--fail)); }
+    .card.status-RUNNING::before { background: linear-gradient(180deg, #fbbf24, var(--run)); }
+    .card-header { min-height: 38px; }
+    .card-title-row { gap: 10px; }
+    .card-title-row .title-text { font-size: 0.98rem; }
+    .card-submeta { gap: 10px; }
+    .badge {
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.64rem;
+    }
+    .stack-pill, .group-badge {
+      padding: 4px 10px;
+      font-size: 0.69rem;
+    }
+    .schedule-compact {
+      border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--surface) 92%, var(--primary) 8%), color-mix(in srgb, var(--bg) 78%, transparent));
+    }
+    @container (max-width: 560px) {
+      .schedule-compact { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .schedule-controls { width: 100%; }
+    }
+    .history-compact {
+      border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--surface) 92%, var(--primary) 8%), color-mix(in srgb, var(--bg) 78%, transparent));
+    }
+    @container (max-width: 420px) {
+      .micro-history { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .actions-secondary { padding-top: 11px; }
+    .btn-run {
+      min-height: 39px;
+      background: linear-gradient(115deg, #397ee8, #5f70e6);
+    }
+    .btn-sec, .btn-config, .btn-save, .btn-run, .btn-primary-action {
+      min-height: 36px;
+    }
+    .modal-content, .confirm-modal-card {
+      padding: clamp(20px, 3vw, 30px);
+    }
+    .modal-header { padding-bottom: 17px; }
+    .modal-header h2 { letter-spacing: -0.025em; }
+    .jex-dialog {
+      border-color: color-mix(in srgb, var(--border) 82%, var(--primary)) !important;
+      border-radius: 22px !important;
+      background: linear-gradient(145deg, var(--surface), color-mix(in srgb, var(--surface) 95%, var(--primary))) !important;
+      box-shadow: 0 30px 90px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.045) !important;
+    }
+    .jex-creds-box, .jex-table-wrap { border-radius: 14px !important; }
+    .jex-table th { letter-spacing: 0.045em; }
+    @media (max-width: 760px) {
+      header { margin-bottom: 24px; padding-bottom: 20px; }
+      .import-workspace-head { min-height: 0; }
+      .import-workspace-icon { flex-basis: 50px; height: 50px; }
+      .kpi-container { gap: 12px; }
+      .kpi-card { min-height: 122px; padding: 18px; }
+      .kpi-card::after { left: 18px; }
+      .card { padding: 19px; }
+      .schedule-compact { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .schedule-controls { width: 100%; }
+      .schedule-save { padding-inline: 10px; }
+    }
+    @media (max-width: 420px) {
+      .import-workspace-head { padding: 20px; }
+      .import-panel { padding: 0 20px 22px; }
+      .import-workspace-icon { flex-basis: 44px; height: 44px; }
+      .kpi-container { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .kpi-card { min-height: 112px; padding: 16px 14px; }
+      .kpi-value { font-size: 1.6rem; }
+    }
+    .card-title-row .title-text { letter-spacing: -0.02em; }
+    .stack-pill, .group-badge {
+      border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border));
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--primary) 9%, var(--surface));
+    }
+    .preview-box { border-radius: 12px; }
+    .schedule-compact, .history-compact { border-radius: 12px; }
+    .actions-secondary { border-top-color: var(--border); }
+    button {
+      border-radius: 10px;
+      font-weight: 650;
+      transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
+    }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 3px solid color-mix(in srgb, var(--primary) 42%, transparent);
+      outline-offset: 2px;
+    }
+    .btn-sec {
+      border-color: var(--border);
+      background: color-mix(in srgb, var(--surface-hover) 84%, transparent);
+    }
+    .btn-sec:hover { border-color: color-mix(in srgb, var(--primary) 35%, var(--border)); }
+    .btn-run {
+      background: linear-gradient(125deg, #397ee8, #5a73e8);
+      box-shadow: 0 5px 13px rgba(59, 130, 246, 0.2);
+    }
+    .btn-run:hover { box-shadow: 0 8px 18px rgba(59, 130, 246, 0.28); }
+    .btn-save { box-shadow: 0 5px 13px rgba(16, 185, 129, 0.16); }
+    .badge { letter-spacing: 0.075em; }
+    .modal {
+      background: rgba(5, 10, 20, 0.72);
+      backdrop-filter: blur(12px) saturate(125%);
+      padding: clamp(14px, 3vw, 32px);
+    }
+    .modal-content, .confirm-modal-card {
+      border-color: color-mix(in srgb, var(--border) 82%, var(--primary));
+      border-radius: 22px;
+      background: linear-gradient(155deg, var(--surface), color-mix(in srgb, var(--surface) 94%, var(--primary)));
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255,255,255,0.045);
+    }
+    .modal-header { border-bottom-color: var(--border); }
+    .empty {
+      border-color: color-mix(in srgb, var(--primary) 28%, var(--border));
+      border-radius: 20px;
+      background: color-mix(in srgb, var(--surface) 94%, transparent);
+    }
+    #toastContainer .toast {
+      border-radius: 14px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 16px 38px rgba(0,0,0,0.18);
+    }
+    ::selection { background: color-mix(in srgb, var(--primary) 36%, transparent); color: var(--text); }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      border: 3px solid transparent;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--muted) 32%, transparent);
+      background-clip: padding-box;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 54%, transparent); background-clip: padding-box; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+    /* QA Force light design system */
+    :root[data-theme="light"] body {
+      background:
+        linear-gradient(180deg, rgba(37, 99, 235, 0.035), transparent 240px),
+        #f6f8fb;
+    }
+    :root[data-theme="light"] header {
+      padding: 4px 0 20px;
+      margin-bottom: 24px;
+      border-bottom-color: #e8edf5;
+    }
+    :root[data-theme="light"] .brand-logo {
+      border: 1px solid #e8edf5;
+      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+    }
+    :root[data-theme="light"] h1 { color: #0f172a; }
+    :root[data-theme="light"] .subtitle { color: #64748b; }
+
+    :root[data-theme="light"] .view-switcher,
+    :root[data-theme="light"] .theme-toggle,
+    :root[data-theme="light"] .controls-bar,
+    :root[data-theme="light"] .import-workspace,
+    :root[data-theme="light"] .card,
+    :root[data-theme="light"] .kpi-card,
+    :root[data-theme="light"] .tp-panel,
+    :root[data-theme="light"] .modal-content,
+    :root[data-theme="light"] .confirm-modal-card,
+    :root[data-theme="light"] .dropdown-menu {
+      background: #ffffff;
+      border-color: #e8edf5;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.03);
+    }
+    :root[data-theme="light"] .view-switcher {
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06) !important;
+    }
+    :root[data-theme="light"] .theme-toggle {
+      color: #475569;
+    }
+    :root[data-theme="light"] .view-tab-btn.active {
+      background: #2563eb !important;
+      color: #ffffff !important;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.18);
+    }
+    :root[data-theme="light"] .view-tab-btn:not(.active):hover {
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+
+    :root[data-theme="light"] .import-workspace {
+      background:
+        radial-gradient(ellipse at 100% 0%, rgba(37, 99, 235, 0.055), transparent 22rem),
+        #ffffff;
+      border-radius: 16px;
+    }
+    :root[data-theme="light"] .import-workspace-head {
+      border-bottom-color: #eef2f6;
+    }
+    :root[data-theme="light"] .import-panel {
+      background: #ffffff;
+    }
+    :root[data-theme="light"] .import-field input,
+    :root[data-theme="light"] .import-field textarea,
+    :root[data-theme="light"] .import-field select,
+    :root[data-theme="light"] .import-file-label,
+    :root[data-theme="light"] .controls-bar input,
+    :root[data-theme="light"] .controls-bar select,
+    :root[data-theme="light"] .tp-filter-control,
+    :root[data-theme="light"] .tp-field-input,
+    :root[data-theme="light"] .tp-field-textarea,
+    :root[data-theme="light"] .tp-select,
+    :root[data-theme="light"] .card select {
+      background: #ffffff;
+      border-color: #e8edf5;
+      color: #1e293b;
+    }
+    :root[data-theme="light"] .controls-bar input::placeholder,
+    :root[data-theme="light"] .tp-filter-control::placeholder,
+    :root[data-theme="light"] textarea::placeholder {
+      color: #94a3b8;
+    }
+
+    :root[data-theme="light"] .kpi-card {
+      min-height: 144px;
+      border-radius: 16px;
+      background:
+        radial-gradient(ellipse at 100% 0%, rgba(37, 99, 235, 0.035), transparent 16rem),
+        #ffffff;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.03);
+    }
+    :root[data-theme="light"] .kpi-card::after {
+      background: #2563eb;
+    }
+    :root[data-theme="light"] .kpi-card:nth-child(2)::after { background: #10b981; }
+    :root[data-theme="light"] .kpi-card:nth-child(3)::after { background: #f59e0b; }
+    :root[data-theme="light"] .kpi-card:nth-child(4)::after { background: #8b5cf6; }
+    :root[data-theme="light"] .kpi-title { color: #64748b; }
+    :root[data-theme="light"] .kpi-value { color: #0f172a; }
+    :root[data-theme="light"] .kpi-sub { color: #64748b; }
+
+    :root[data-theme="light"] .card {
+      border-radius: 16px;
+      background: #ffffff;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.03);
+    }
+    :root[data-theme="light"] .card:hover {
+      border-color: #bfdbfe;
+      box-shadow: 0 10px 24px rgba(37, 99, 235, 0.08);
+    }
+    :root[data-theme="light"] .card.status-PASS::before { background: #10b981; }
+    :root[data-theme="light"] .card.status-RUNNING::before { background: #f59e0b; }
+    :root[data-theme="light"] .card.status-FAILED::before { background: #f43f5e; }
+    :root[data-theme="light"] .card.status-IDLE::before { background: #94a3b8; }
+    :root[data-theme="light"] .title-text { color: #0f172a; }
+    :root[data-theme="light"] .stack-pill,
+    :root[data-theme="light"] .group-badge {
+      background: #eff6ff;
+      border-color: #dbeafe;
+      color: #2563eb;
+    }
+    :root[data-theme="light"] .badge.PASS {
+      background: #ecfdf5;
+      border-color: #a7f3d0;
+      color: #059669;
+    }
+    :root[data-theme="light"] .badge.RUNNING {
+      background: #fffbeb;
+      border-color: #fde68a;
+      color: #d97706;
+    }
+    :root[data-theme="light"] .badge.FAILED {
+      background: #fff1f2;
+      border-color: #fecdd3;
+      color: #e11d48;
+    }
+    :root[data-theme="light"] .badge.IDLE {
+      background: #f8fafc;
+      border-color: #e2e8f0;
+      color: #64748b;
+    }
+
+    :root[data-theme="light"] .schedule-compact,
+    :root[data-theme="light"] .history-compact,
+    :root[data-theme="light"] .preview-box,
+    :root[data-theme="light"] .meta,
+    :root[data-theme="light"] .actions-group,
+    :root[data-theme="light"] .log-line,
+    :root[data-theme="light"] .evidence-thumb {
+      border-color: #eef2f6;
+    }
+    :root[data-theme="light"] .schedule-compact,
+    :root[data-theme="light"] .history-compact {
+      background: #f8fafc;
+    }
+
+    :root[data-theme="light"] .btn-sec,
+    :root[data-theme="light"] .btn-run,
+    :root[data-theme="light"] .btn-save,
+    :root[data-theme="light"] .btn-config,
+    :root[data-theme="light"] .btn-primary-action,
+    :root[data-theme="light"] .theme-toggle,
+    :root[data-theme="light"] .chip-btn {
+      border-radius: 10px;
+    }
+    :root[data-theme="light"] .btn-sec {
+      background: #ffffff;
+      border-color: #e8edf5;
+      color: #334155;
+    }
+    :root[data-theme="light"] .btn-sec:hover {
+      border-color: #bfdbfe;
+      background: #eff6ff;
+      color: #2563eb;
+    }
+    :root[data-theme="light"] .btn-primary-action,
+    :root[data-theme="light"] .btn-run {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #ffffff;
+      box-shadow: 0 6px 14px rgba(37, 99, 235, 0.14);
+    }
+    :root[data-theme="light"] .btn-save {
+      background: #10b981;
+      border-color: #10b981;
+      color: #ffffff;
+    }
+    :root[data-theme="light"] .btn-danger,
+    :root[data-theme="light"] .btn-ghost-danger {
+      color: #e11d48;
+    }
+    :root[data-theme="light"] .btn-danger {
+      background: #fff1f2;
+      border-color: #fecdd3;
+    }
+    :root[data-theme="light"] .chip-btn.active {
+      background: #eff6ff;
+      border-color: #93c5fd;
+      color: #2563eb;
+    }
+
+    :root[data-theme="light"] .modal {
+      background: rgba(15, 23, 42, 0.38);
+      backdrop-filter: blur(8px);
+    }
+    :root[data-theme="light"] .modal-content {
+      border-radius: 16px;
+      background: #ffffff;
+    }
+    :root[data-theme="light"] .modal-header {
+      border-bottom-color: #eef2f6;
+      background: #ffffff;
+    }
+    :root[data-theme="light"] .tp-modal-footer {
+      border-top-color: #eef2f6;
+      background: rgba(255, 255, 255, 0.96);
+    }
+    :root[data-theme="light"] .tp-tc-card,
+    :root[data-theme="light"] .tp-step-box {
+      background: #f8fafc;
+      border-color: #e8edf5;
+      border-radius: 14px;
+      box-shadow: none;
+    }
+    :root[data-theme="light"] .tp-tc-card.active {
+      border-color: #93c5fd;
+      background: #eff6ff;
+      box-shadow: inset 3px 0 0 #2563eb;
+    }
+    :root[data-theme="light"] .tp-field-label {
+      color: #475569;
+    }
+    :root[data-theme="light"] .tp-field-textarea,
+    :root[data-theme="light"] .tp-field-input,
+    :root[data-theme="light"] .tp-select {
+      min-height: 38px;
+      border-radius: 10px;
+      line-height: 1.5;
+      resize: vertical;
+    }
+    :root[data-theme="light"] .tp-field-textarea:focus,
+    :root[data-theme="light"] .tp-field-input:focus,
+    :root[data-theme="light"] .tp-select:focus {
+      border-color: #93c5fd;
+      box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.08);
+    }
+    :root[data-theme="light"] .tp-step-box {
+      padding: 10px 12px;
+    }
+    :root[data-theme="light"] .tp-step-fields-grid {
+      gap: 12px;
+    }
+    :root[data-theme="light"] .tp-step-fields-grid .tp-field-textarea {
+      min-height: 64px;
+      padding: 8px 10px;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      overflow-y: hidden;
+    }
+    :root[data-theme="light"] .tp-step-toggle {
+      background: #ffffff;
+    }
+    :root[data-theme="light"] .tp-step-summary-preview {
+      color: #64748b;
+    }
+    :root[data-theme="light"] .tp-list-table th {
+      background: #f8fafc;
+      border-bottom-color: #e8edf5;
+      color: #64748b;
+    }
+    :root[data-theme="light"] .tp-list-table td {
+      border-bottom-color: #eef2f6;
+      color: #334155;
+    }
+    :root[data-theme="light"] .tp-list-table tbody tr:hover td {
+      background: #f8fafc;
+    }
+    :root[data-theme="light"] .tp-filter-control {
+      background: #ffffff;
+    }
+
+    :root[data-theme="light"] .home-dashboard-section {
+      gap: 16px;
+    }
+    :root[data-theme="light"] .home-kpi-card {
+      border-radius: 16px;
+      background:
+        radial-gradient(ellipse at 100% 0%, rgba(37, 99, 235, 0.055), transparent 16rem),
+        #ffffff;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.03);
+    }
+    :root[data-theme="light"] .home-kpi-chip {
+      background: #f8fafc;
+      border-color: #e8edf5;
+    }
+    :root[data-theme="light"] .home-kpi-progress {
+      background: #eef2f6;
+    }
+
+    @media (max-width: 760px) {
+      body { padding: 18px 14px 28px; }
+      :root[data-theme="light"] header {
+        margin-bottom: 20px;
+        padding-bottom: 16px;
+      }
+      :root[data-theme="light"] .header-btns {
+        width: 100%;
+        justify-content: space-between;
+      }
+      :root[data-theme="light"] .card,
+      :root[data-theme="light"] .kpi-card {
+        border-radius: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="toastContainer"></div>
+
+  <header>
+    <div class="brand-box">
+      <img src="/qa-force-icon.svg" alt="QA Force" class="brand-logo" onerror="this.style.display='none'">
+      <div>
+        <h1>QA Force</h1>
+        <div class="subtitle">Centro de control de pruebas · Playwright + Cucumber</div>
+      </div>
+    </div>
+    <div class="header-btns">
+      <div id="accountControlsSlot" class="qa-account-controls"></div>
+      <button class="theme-toggle" onclick="toggleTheme()" id="themeToggleBtn">🌙 Modo Oscuro</button>
+    </div>
+  </header>
+
+  <section class="import-workspace" id="importWorkspace" aria-labelledby="importWorkspaceTitle">
+    <div class="import-workspace-head">
+      <div class="import-workspace-copy">
+        <div class="import-workspace-icon" aria-hidden="true">✦</div>
+        <div>
+          <p class="import-eyebrow">Crea una automatización</p>
+          <h2 id="importWorkspaceTitle">Desde un Test Case de QA_Library hasta una automatización</h2>
+          <p class="import-workspace-description">Selecciona un TC de Jira, revisa y edita su Gherkin, y apruébalo antes de generar el proyecto Playwright + Cucumber.</p>
+        </div>
+      </div>
+      <div class="import-workspace-action">
+        <span class="import-flow-hint">Test Case <span aria-hidden="true">→</span> Gherkin <span aria-hidden="true">→</span> proyecto</span>
+        <button class="import-toggle" id="importToggleBtn" type="button" aria-expanded="false" aria-controls="importPanel" onclick="openImportPanel()">
+          <span aria-hidden="true">＋</span> Crear desde Jira
+        </button>
+      </div>
+    </div>
+    <div class="import-panel" id="importPanel" hidden>
+      <div class="import-panel-inner">
+        <h3 class="import-panel-title">1. Selecciona un Test Case de QA_Library (QAL)</h3>
+        <div class="import-form-grid">
+          <div class="import-field">
+            <label for="importName">Nombre del proyecto</label>
+            <input type="text" id="importName" placeholder="ej. login-regression-bdd" autocomplete="off">
+          </div>
+          <div class="import-field">
+            <label for="importGroup">Grupo de automatizaciones</label>
+            <input type="text" id="importGroup" value="QA_Library" placeholder="ej. Portal web">
+          </div>
+          <div class="import-field">
+            <label for="qaLibraryProjectCombo">Proyecto Jira</label>
+            <select id="qaLibraryProjectCombo" aria-label="Proyecto Jira QA_Library">
+              <option value="QAL">QA_Library (QAL)</option>
+            </select>
+          </div>
+          <div class="import-field">
+            <label for="qaLibraryIssueTypeCombo">Tipo de Test Case</label>
+            <select id="qaLibraryIssueTypeCombo" onchange="searchQaLibraryTestCases()">
+              <option value="ALL">Todos los tipos de Test Case</option>
+            </select>
+          </div>
+          <div class="import-field import-content-field">
+            <label for="qaLibraryIssueCombo">Test Cases disponibles</label>
+            <select id="qaLibraryIssueCombo" onchange="onQaLibraryIssueChange()">
+              <option value="">Abre el selector para cargar opciones...</option>
+            </select>
+          </div>
+          <div class="import-field import-content-field">
+            <label for="qaLibrarySearchInput">Filtrar por clave o resumen</label>
+            <div class="qa-library-search-row">
+              <input type="text" id="qaLibrarySearchInput" placeholder="Ej. QAL-9421 o creación de protocolo" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();searchQaLibraryTestCases();}">
+              <button id="qaLibrarySearchBtn" class="btn-sec" type="button" onclick="searchQaLibraryTestCases()">Buscar opciones</button>
+            </div>
+            <p id="qaLibraryStatus" class="qa-library-status" aria-live="polite">Las opciones se cargan desde QA_Library (QAL).</p>
+          </div>
+        </div>
+        <section id="selectedQaLibraryTc" class="qa-library-selected" hidden aria-labelledby="selectedQaLibraryTitle">
+          <div class="qa-library-selected-header">
+            <div>
+              <p class="import-eyebrow">Test Case seleccionado</p>
+              <h4 id="selectedQaLibraryTitle"></h4>
+              <p id="selectedQaLibraryMeta" class="import-panel-note"></p>
+            </div>
+            <a id="selectedQaLibraryLink" class="jex-link" target="_blank" rel="noopener">Abrir en Jira ↗</a>
+          </div>
+          <ol id="qaLibraryStepList" class="qa-library-step-list"></ol>
+          <div class="import-panel-actions">
+            <button id="btnPreviewGherkin" class="btn-primary-action" type="button" onclick="prepareGherkinReview()" disabled>Revisar Gherkin</button>
+          </div>
+        </section>
+        <section id="gherkinReview" class="gherkin-review" hidden aria-labelledby="gherkinReviewTitle">
+          <div>
+            <p class="import-eyebrow">2. Revisión y aprobación</p>
+            <h4 id="gherkinReviewTitle">Edita el Gherkin antes de generar</h4>
+            <p class="import-panel-note">La automatización se generará exactamente a partir de los pasos que apruebes.</p>
+          </div>
+          <label for="approvedGherkin">Notación Gherkin</label>
+          <textarea id="approvedGherkin" spellcheck="false" rows="16"></textarea>
+          <div class="import-panel-actions">
+            <button id="btnBackToTcSelection" class="import-close" type="button" onclick="returnToTestCaseSelection()">Volver a los pasos</button>
+            <button id="btnApproveGherkin" class="btn-primary-action" type="button" onclick="approveAndCreateAutomation()">✓ Aprobar y crear automatización</button>
+          </div>
+        </section>
+        <div class="import-panel-footer">
+          <p class="import-panel-note">Los archivos del proyecto se crean después de aprobar el Gherkin.</p>
+          <div class="import-panel-actions">
+            <button class="import-close" type="button" onclick="closeImportPanel()">Cancelar</button>
+          </div>
+        </div>
+        <div id="importProgressBox" class="spinner-box" aria-live="polite">
+          <div class="spinner-row">
+            <div class="spinner"></div>
+            <div style="flex:1; display:flex; flex-direction:column; gap:6px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <span id="importStepLabel" class="progress-status-text">Enviando petición al servidor...</span>
+                <span id="importPercentLabel" class="progress-percent-text">5%</span>
+              </div>
+              <div class="progress-track"><div id="importProgressBar" class="progress-fill" style="width:5%;"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="kpiDashboard" class="kpi-container"></div>
+
+  <div class="controls-bar">
+    <input type="text" id="searchInput" placeholder="🔍 Buscar proyecto por nombre..." oninput="applyFilters()">
+    <select id="statusFilter" onchange="applyFilters()">
+      <option value="">Todos los estados</option>
+      <option value="PASS">PASS</option>
+      <option value="FAILED">FAILED</option>
+      <option value="RUNNING">RUNNING</option>
+      <option value="IDLE">IDLE</option>
+    </select>
+    <select id="groupFilter" onchange="applyFilters()">
+      <option value="">Todos los grupos</option>
+    </select>
+
+    <div class="quick-filters">
+      <button class="chip-btn active" id="chip-all" onclick="setQuickFilter('all')">Todos</button>
+      <button class="chip-btn" id="chip-cron" onclick="setQuickFilter('cron')">⏰ Con cron activo</button>
+      <button class="chip-btn" id="chip-evidences" onclick="setQuickFilter('evidences')">🖼️ Con evidencias</button>
+      <button class="chip-btn" id="chip-failed" onclick="setQuickFilter('failed')">⚠️ Fallidos</button>
+
+      <div class="batch-actions">
+        <button class="btn-sec" onclick="runFilteredGroupBatch()" id="btnRunGroupBatch">▶ Ejecutar visibles (<span id="visibleCountLabel">0</span>)</button>
+        <button class="btn-sec" onclick="runSelectedBatch()" id="btnRunSelectedBatch" disabled>⚡ Ejecutar seleccionados (<span id="selectedCountLabel">0</span>)</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="app" class="grid"></div>
+
+  <div id="modal" class="modal" onclick="if(event.target===this) closeModal()">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="modalTitle" style="margin:0; font-size:1.25rem; font-weight:700;">Detalle</h2>
+        <button class="btn-sec" onclick="closeModal()">✕ Cerrar</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div id="confirmModal" class="confirm-modal-overlay" onclick="if(event.target===this) resolveConfirmModal(false)">
+    <div class="confirm-modal-card" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+      <h3 class="confirm-modal-title" id="confirmModalTitle">⚠️ Confirmar acción</h3>
+      <p class="confirm-modal-msg" id="confirmModalMessage">¿Deseas continuar?</p>
+      <div class="confirm-modal-detail" id="confirmModalDetail" style="display:none;"></div>
+      <div class="confirm-modal-actions">
+        <button class="btn-sec" id="confirmCancelBtn" onclick="resolveConfirmModal(false)">Cancelar</button>
+        <button class="btn-danger" id="confirmAcceptBtn" onclick="resolveConfirmModal(true)">Eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="evidenceLightbox" class="lightbox" onclick="if(event.target===this || event.target.classList.contains('lightbox-img-wrap')) closeLightbox()">
+    <div class="lightbox-top">
+      <div class="lightbox-title" id="lightboxTitle">Evidencia</div>
+      <div class="lightbox-controls">
+        <button class="btn-sec" onclick="adjustZoom(-0.5)" title="Alejar">🔍−</button>
+        <button class="btn-sec" onclick="resetZoom()" id="zoomLevelBtn" title="Restablecer zoom">100%</button>
+        <button class="btn-sec" onclick="adjustZoom(0.5)" title="Acercar">🔍+</button>
+        <button class="btn-sec" onclick="closeLightbox()">✕ Cerrar</button>
+      </div>
+    </div>
+
+    <button class="lightbox-nav prev" onclick="navigateLightbox(-1)" title="Captura anterior (←)">‹</button>
+    <div class="lightbox-stage" id="lightboxStage">
+      <div class="lightbox-img-wrap">
+        <img id="lightboxImg" class="lightbox-img" src="" alt="Captura de evidencia" onclick="toggleImageZoom(event)">
+      </div>
+    </div>
+    <button class="lightbox-nav next" onclick="navigateLightbox(1)" title="Siguiente captura (→)">›</button>
+
+    <div class="lightbox-bottom">
+      <span id="lightboxCounter">1 / 1</span>
+      <span>•</span>
+      <span>Clic en la imagen para hacer zoom</span>
+      <span>•</span>
+      <span>Flechas ← → para navegar • Esc para cerrar</span>
+    </div>
+  </div>
+
+  <script>
+    let globalData = { projects: [], kpis: {} };
+    let currentlyRenderedProjects = [];
+    let selectedProjectsSet = new Set();
+    let quickFilterMode = 'all';
+    let runningStartTimestamps = {};
+    let attachedFilesArray = [];
+    let currentTestPlanCases = [];
+    let lightboxState = { projectName: '', evidences: [], index: 0, zoom: 1 };
+    let confirmModalResolver = null;
+
+    let editorFilesList = [];
+    let currentEditingPath = '';
+    let editorSavedContents = {};
+    let editorDirtyPaths = new Set();
+    let editorSearchIndex = -1;
+    let currentEditorProjectName = '';
+
+    // Alterna el tema visual y actualiza la etiqueta del botón.
+    function toggleTheme() {
+      const html = document.documentElement;
+      const current = html.getAttribute('data-theme');
+      const next = current === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      document.getElementById('themeToggleBtn').innerText = next === 'dark' ? '☀️ Modo Claro' : '🌙 Modo Oscuro';
+    }
+
+    // Muestra una notificación temporal de éxito o error.
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = `toast ${type}`;
+      toast.innerHTML = `<span>${type === 'success' ? '✔' : '✖'}</span> ${escapeHtml(message)}`;
+      container.appendChild(toast);
+      setTimeout(() => { toast.remove(); }, 3500);
+    }
+
+    // Abre el diálogo de confirmación y devuelve una promesa con la decisión.
+    function openConfirmModal({
+      title = '⚠️ Confirmar acción',
+      message = '¿Deseas continuar?',
+      detail = '',
+      confirmText = 'Confirmar',
+      cancelText = 'Cancelar',
+      danger = true
+    } = {}) {
+      return new Promise((resolve) => {
+        confirmModalResolver = resolve;
+        document.getElementById('confirmModalTitle').innerText = title;
+        document.getElementById('confirmModalMessage').innerText = message;
+
+        const detailEl = document.getElementById('confirmModalDetail');
+        if (detail) {
+          detailEl.innerText = detail;
+          detailEl.style.display = 'block';
+        } else {
+          detailEl.innerText = '';
+          detailEl.style.display = 'none';
+        }
+
+        const cancelBtn = document.getElementById('confirmCancelBtn');
+        const acceptBtn = document.getElementById('confirmAcceptBtn');
+        cancelBtn.innerText = cancelText;
+        acceptBtn.innerText = confirmText;
+        acceptBtn.className = danger ? 'btn-danger' : 'btn-primary-action';
+
+        document.getElementById('confirmModal').classList.add('open');
+        acceptBtn.focus();
+      });
+    }
+
+    // Cierra el diálogo y resuelve la decisión pendiente.
+    function resolveConfirmModal(confirmed) {
+      const modal = document.getElementById('confirmModal');
+      if (modal) modal.classList.remove('open');
+      const resolver = confirmModalResolver;
+      confirmModalResolver = null;
+      if (typeof resolver === 'function') resolver(Boolean(confirmed));
+    }
+
+    // Copia texto usando Clipboard API o un método alternativo para navegadores antiguos.
+    async function copyTextToClipboard(text, successMsg = 'Copiado al portapapeles') {
+      const value = text ?? '';
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(value);
+          showToast(successMsg);
+          return;
+        }
+      } catch (_) {}
+
+      const tempArea = document.createElement('textarea');
+      tempArea.value = value;
+      tempArea.setAttribute('readonly', '');
+      tempArea.style.position = 'fixed';
+      tempArea.style.left = '-9999px';
+      document.body.appendChild(tempArea);
+      tempArea.select();
+      try {
+        const ok = document.execCommand('copy');
+        document.body.removeChild(tempArea);
+        if (ok) showToast(successMsg);
+        else showToast('No se pudo copiar al portapapeles', 'error');
+      } catch (_) {
+        document.body.removeChild(tempArea);
+        showToast('No se pudo copiar al portapapeles', 'error');
+      }
+    }
+
+    // Copia el contenido del archivo abierto en el editor.
+    function copyEditorContent() {
+      const area = document.getElementById('codeEditorArea');
+      const content = area ? area.value : '';
+      const label = currentEditingPath ? `Copiado ${currentEditingPath}` : 'Contenido copiado al portapapeles';
+      copyTextToClipboard(content, label);
+    }
+
+    // Copia al portapapeles los logs de la automatización indicada.
+    function copyLogsContent(projectName) {
+      const auto = globalData.projects.find(p => p.name === projectName);
+      const content = auto ? (auto.logs || '') : '';
+      copyTextToClipboard(content, `Logs de ${projectName} copiados al portapapeles`);
+    }
+
+    // Sincroniza las marcas de inicio locales con las automatizaciones en ejecución.
+    function syncRunningTimers(projects) {
+      const now = Date.now();
+      const activeNames = new Set();
+      (projects || []).forEach(p => {
+        if (p.status === 'RUNNING') {
+          activeNames.add(p.name);
+          if (!runningStartTimestamps[p.name]) {
+            const parsedLast = p.lastRun ? Date.parse(p.lastRun) : NaN;
+            runningStartTimestamps[p.name] = (!Number.isNaN(parsedLast) && now - parsedLast < 3600000) ? parsedLast : now;
+          }
+        } else {
+          delete runningStartTimestamps[p.name];
+        }
+      });
+      Object.keys(runningStartTimestamps).forEach(k => {
+        if (!activeNames.has(k)) delete runningStartTimestamps[k];
+      });
+    }
+
+    // Actualiza cada segundo los contadores visibles de ejecución.
+    function updateLiveRunningCounters() {
+      const now = Date.now();
+      Object.entries(runningStartTimestamps).forEach(([name, startTs]) => {
+        const timerElements = [
+          document.getElementById(`live-timer-${name}`),
+          document.getElementById(`live-timer-home-${name}`)
+        ].filter(Boolean);
+        const secs = Math.max(0, Math.floor((now - startTs) / 1000));
+        timerElements.forEach(el => { el.innerText = `⏱ ${secs}s`; });
+      });
+    }
+
+    // Descarga el estado de las automatizaciones y vuelve a dibujar el panel.
+    async function loadData() {
+      try {
+        const res = await fetch('/api/automations');
+        globalData = await res.json();
+        syncRunningTimers(globalData.projects || []);
+        const validNames = new Set((globalData.projects || []).map(p => p.name));
+        [...selectedProjectsSet].forEach(n => { if (!validNames.has(n)) selectedProjectsSet.delete(n); });
+        updateGroupFilterDropdown();
+        applyFilters();
+      } catch (e) {
+        console.error("Error al cargar datos:", e);
+      }
+    }
+
+    // Recarga el panel de inicio solo cuando está visible.
+    function refreshVisibleHomeDashboard() {
+      const homeView = document.getElementById('homeDashboardView');
+      if (homeView?.style.display === 'block' && typeof window.loadHomeDashboard === 'function') {
+        window.loadHomeDashboard();
+      }
+    }
+
+    // Reconstruye el filtro de grupos conservando la selección actual.
+    function updateGroupFilterDropdown() {
+      const select = document.getElementById('groupFilter');
+      const currentVal = select.value;
+      const groups = [...new Set(globalData.projects.map(p => p.group || 'General'))].sort();
+      select.innerHTML = `<option value="">Todos los grupos</option>` +
+        groups.map(g => `<option value="${escapeHtml(g)}" ${g === currentVal ? 'selected' : ''}>📁 ${escapeHtml(g)}</option>`).join('');
+    }
+
+    // Activa un filtro rápido y vuelve a aplicar los filtros del panel.
+    function setQuickFilter(mode) {
+      quickFilterMode = mode;
+      ['all', 'cron', 'evidences', 'failed'].forEach(m => {
+        const btn = document.getElementById(`chip-${m}`);
+        if (btn) btn.classList.toggle('active', m === mode);
+      });
+      applyFilters();
+    }
+
+    // Combina búsqueda, estado, grupo y filtro rápido antes de renderizar.
+    function applyFilters() {
+      const searchTxt = document.getElementById('searchInput').value.toLowerCase();
+      const statusTxt = document.getElementById('statusFilter').value;
+      const groupTxt = document.getElementById('groupFilter').value;
+
+      const filtered = (globalData.projects || []).filter(auto => {
+        const matchSearch = auto.name.toLowerCase().includes(searchTxt);
+        const matchStatus = !statusTxt || auto.status === statusTxt;
+        const matchGroup = !groupTxt || (auto.group || 'General') === groupTxt;
+
+        let matchQuick = true;
+        if (quickFilterMode === 'cron') matchQuick = Boolean(auto.enabled && auto.cron);
+        else if (quickFilterMode === 'evidences') matchQuick = (auto.evidences || []).length > 0;
+        else if (quickFilterMode === 'failed') matchQuick = auto.status === 'FAILED';
+
+        return matchSearch && matchStatus && matchGroup && matchQuick;
+      });
+
+      currentlyRenderedProjects = filtered;
+      updateBatchButtonsUI();
+      renderKPIs(globalData.kpis);
+      renderProjects(filtered);
+    }
+
+    // Actualiza contadores y disponibilidad de los botones de ejecución en lote.
+    function updateBatchButtonsUI() {
+      const visLabel = document.getElementById('visibleCountLabel');
+      const selLabel = document.getElementById('selectedCountLabel');
+      const selBtn = document.getElementById('btnRunSelectedBatch');
+      const grpBtn = document.getElementById('btnRunGroupBatch');
+
+      const runnableVisible = currentlyRenderedProjects.filter(p => p.status !== 'RUNNING');
+      if (visLabel) visLabel.innerText = runnableVisible.length;
+      if (grpBtn) grpBtn.disabled = runnableVisible.length === 0;
+
+      const validSelected = [...selectedProjectsSet].filter(name => {
+        const p = globalData.projects.find(item => item.name === name);
+        return p && p.status !== 'RUNNING';
+      });
+      if (selLabel) selLabel.innerText = validSelected.length;
+      if (selBtn) selBtn.disabled = validSelected.length === 0;
+    }
+
+    // Añade o quita un proyecto de la selección para ejecuciones en lote.
+    function toggleProjectSelection(name, checked) {
+      if (checked) selectedProjectsSet.add(name);
+      else selectedProjectsSet.delete(name);
+      updateBatchButtonsUI();
+    }
+
+    // Ejecuta una cola de proyectos de uno en uno y refresca el panel tras cada inicio.
+    async function runQueueSequentially(projectNames, labelPrefix) {
+      const queue = [...new Set(projectNames)].filter(name => {
+        const p = globalData.projects.find(item => item.name === name);
+        return p && p.status !== 'RUNNING';
+      });
+      if (!queue.length) {
+        showToast('No hay proyectos disponibles para lanzar', 'error');
+        return;
+      }
+
+      showToast(`${labelPrefix}: lanzando ${queue.length} proyecto(s)...`);
+      for (let i = 0; i < queue.length; i++) {
+        const projName = queue[i];
+        try {
+          await fetch(`/api/automations/${encodeURIComponent(projName)}/run`, { method: 'POST' });
+          await loadData();
+          if (i < queue.length - 1) {
+            await new Promise(r => setTimeout(r, 1200));
+          }
+        } catch (_) {}
+      }
+    }
+
+    // Ejecuta en serie los proyectos que coinciden con los filtros visibles.
+    function runFilteredGroupBatch() {
+      runQueueSequentially(currentlyRenderedProjects.map(p => p.name), 'Lote visible');
+    }
+
+    // Ejecuta en serie los proyectos seleccionados manualmente.
+    function runSelectedBatch() {
+      runQueueSequentially([...selectedProjectsSet], 'Selección');
+    }
+
+    // Renderiza los indicadores agregados del dashboard.
+    function renderKPIs(kpis) {
+      const container = document.getElementById('kpiDashboard');
+      if (!kpis) return;
+      container.innerHTML = `
+        <div class="kpi-card"><span class="kpi-title">Total Proyectos</span><span class="kpi-value">${kpis.total || 0}</span><span class="kpi-sub">En carpeta automations/</span></div>
+        <div class="kpi-card"><span class="kpi-title">Pass Rate Global</span><span class="kpi-value" style="color: var(--pass);">${kpis.passRate || 0}%</span><span class="kpi-sub">Éxito en última ejecución</span></div>
+        <div class="kpi-card"><span class="kpi-title">Resultados</span><span class="kpi-value"><span style="color:var(--pass)">${kpis.passed || 0}</span> / <span style="color:var(--fail)">${kpis.failed || 0}</span></span><span class="kpi-sub">Pass / Failed</span></div>
+        <div class="kpi-card"><span class="kpi-title">Grupos Activos</span><span class="kpi-value">${Object.keys(kpis.groupStats || {}).length}</span><span class="kpi-sub">Categorías personalizadas</span></div>
+      `;
+    }
+
+    // Renderiza las tarjetas de proyectos en el contenedor indicado.
+    function renderProjects(projects, targetContainer = null, idScope = '') {
+      const container = targetContainer || document.getElementById('app');
+      if (!container) return;
+      const scopedIdPrefix = idScope ? `${idScope}-` : '';
+      if (!projects || projects.length === 0) {
+        container.innerHTML = targetContainer
+          ? '<div class="empty">Todavía no hay proyectos de automatización.</div>'
+          : `<div class="empty"><h3 style="margin-top:0; font-size:1.2rem;">No se encontraron automatizaciones</h3><p>Ajusta los filtros o pulsa en <strong>"✨ Crear desde Jira"</strong> para generar un proyecto BDD.</p></div>`;
+        return;
+      }
+
+      container.innerHTML = projects.map(auto => {
+        const lastRun = auto.lastRun ? new Date(auto.lastRun).toLocaleString() : 'Nunca';
+        const isEnabled = auto.enabled ? 'checked' : '';
+        const currentCron = auto.cron || '';
+        const groupName = auto.group || 'General';
+        const isCheckedForBatch = selectedProjectsSet.has(auto.name) ? 'checked' : '';
+        const isRunning = auto.status === 'RUNNING';
+
+        const elapsedSecs = isRunning && runningStartTimestamps[auto.name]
+          ? Math.max(0, Math.floor((Date.now() - runningStartTimestamps[auto.name]) / 1000))
+          : 0;
+
+        const history = Array.isArray(auto.history) ? auto.history : [];
+        const passedRuns = history.filter(run => run.status === 'PASS').length;
+        const failedRuns = history.length - passedRuns;
+        const recentHistory = history.slice(0, 4);
+        const historyItems = recentHistory.map(run => {
+          const status = run.status === 'PASS' ? 'PASS' : 'FAILED';
+          const statusLabel = status === 'PASS' ? 'Correcta' : 'Fallida';
+          const datePart = String(run.date || '').split(',')[0] || 'Sin fecha';
+          const shortDate = datePart.replace(/\/\d{4}$/, '');
+          const rawDuration = String(run.duration ?? '').trim();
+          const duration = rawDuration
+            ? (/(?:ms|s|sec|seconds?)$/i.test(rawDuration) || rawDuration === 'Interrumpida' ? rawDuration : `${rawDuration}s`)
+            : '—';
+          const tip = `${status} — ${run.date || ''} (${duration})`;
+          const icon = status === 'PASS' ? '✓' : '×';
+          return `
+            <div class="history-run ${status}" role="listitem" title="${escapeHtml(tip)}">
+              <span class="history-run-mark" aria-hidden="true">${icon}</span>
+              <span class="history-run-copy">
+                <strong>${statusLabel}</strong>
+                <small>${escapeHtml(shortDate)} · ${escapeHtml(duration)}</small>
+              </span>
+            </div>
+          `;
+        }).join('');
+        const historySummary = history.length
+          ? `<div class="history-summary">
+              <span class="history-count PASS" aria-label="${passedRuns} ejecuciones correctas">✓ ${passedRuns}</span>
+              <span class="history-count FAILED" aria-label="${failedRuns} ejecuciones fallidas">× ${failedRuns}</span>
+            </div>`
+          : '';
+        const historySubtitle = history.length > recentHistory.length
+          ? `${history.length} registradas · últimas ${recentHistory.length}`
+          : `${history.length} ${history.length === 1 ? 'ejecución registrada' : 'ejecuciones registradas'}`;
+        const historyContent = history.length
+          ? `<div class="micro-history" role="list" aria-label="Últimas ejecuciones">${historyItems}</div>`
+          : '<div class="history-empty">Todavía no hay ejecuciones registradas.</div>';
+
+        const evdCount = (auto.evidences || []).length;
+        const lastEvdIndex = evdCount - 1;
+        const lastEvd = lastEvdIndex >= 0 ? `/evidences/${auto.name}/${encodeURIComponent(auto.evidences[lastEvdIndex])}` : '';
+
+        return `
+          <div class="card status-${auto.status}">
+            <div class="card-header">
+              <div class="card-title-row">
+                <input type="checkbox" class="batch-check" title="Seleccionar para ejecución en lote" ${isCheckedForBatch} onchange="toggleProjectSelection('${escapeHtml(auto.name)}', this.checked)">
+                <span class="folder-icon">📁</span>
+                <span class="title-text" title="${escapeHtml(auto.name)}">${escapeHtml(auto.name)}</span>
+                <span class="stack-pill">Playwright + BDD</span>
+              </div>
+              <div class="card-status-group">
+                ${isRunning ? `<span class="live-timer" id="live-timer-${scopedIdPrefix}${escapeHtml(auto.name)}">⏱ ${elapsedSecs}s</span>` : ''}
+                <span class="badge ${auto.status}">${auto.status}</span>
+              </div>
+            </div>
+
+            <div class="card-submeta">
+              <span class="group-badge" title="Grupo: ${escapeHtml(groupName)}">📁 ${escapeHtml(groupName)}</span>
+              <span class="duration-label">Duración: <strong>${escapeHtml(auto.duration || '-')}</strong></span>
+            </div>
+
+            ${lastEvd ? `
+              <div class="preview-box" title="Clic para ampliar y navegar capturas" onclick="openLightbox('${escapeHtml(auto.name)}', ${lastEvdIndex})">
+                <img src="${lastEvd}" alt="Última evidencia de ${escapeHtml(auto.name)}">
+                <div class="preview-overlay">
+                  <span>🔍 Ver ${evdCount} ${evdCount === 1 ? 'captura' : 'capturas'}</span>
+                  <span>Ampliar ↗</span>
+                </div>
+              </div>
+            ` : ''}
+
+            <div class="meta">
+              <span title="Última ejecución: ${escapeHtml(lastRun)}">Última ejec: <strong>${escapeHtml(lastRun)}</strong></span>
+              <span>Evidencias: <strong>${evdCount}</strong></span>
+            </div>
+
+            <div class="schedule-compact">
+              <div class="schedule-info">
+                <span class="schedule-icon" aria-hidden="true">⏱</span>
+                <div class="schedule-copy">
+                  <strong>Ejecución automática</strong>
+                  <span>Elige la frecuencia</span>
+                </div>
+                <label class="switch" title="Activar o desactivar programación automática">
+                  <input type="checkbox" id="chk-${scopedIdPrefix}${escapeHtml(auto.name)}" aria-label="Activar programación automática" ${isEnabled}>
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="schedule-controls">
+                <select id="sel-${scopedIdPrefix}${escapeHtml(auto.name)}" aria-label="Frecuencia programada">
+                  <option value="">-- Sin cron --</option>
+                  <option value="*/30 * * * *" ${currentCron === '*/30 * * * *' ? 'selected' : ''}>Cada 30 min</option>
+                  <option value="0 * * * *" ${currentCron === '0 * * * *' ? 'selected' : ''}>Cada hora</option>
+                  <option value="0 8 * * *" ${currentCron === '0 8 * * *' ? 'selected' : ''}>Diaria (08:00)</option>
+                  <option value="0 8 * * 1-5" ${currentCron === '0 8 * * 1-5' ? 'selected' : ''}>L-V (08:00)</option>
+                </select>
+                <button class="btn-save schedule-save" onclick="saveSchedule('${escapeHtml(auto.name)}', '${idScope}')">
+                  <span class="schedule-save-icon" aria-hidden="true">✓</span>Guardar
+                </button>
+              </div>
+            </div>
+
+            <div class="history-compact">
+              <div class="history-heading">
+                <div class="history-title">
+                  <span class="history-icon" aria-hidden="true">↻</span>
+                  <div class="history-title-copy">
+                    <strong>Historial de ejecuciones</strong>
+                    <span>${historySubtitle}</span>
+                  </div>
+                </div>
+                ${historySummary}
+              </div>
+              ${historyContent}
+            </div>
+
+            <div class="actions-group">
+              <div class="actions-primary">
+                <button class="btn-run" ${isRunning ? 'disabled' : ''} onclick="runNow('${escapeHtml(auto.name)}')">${isRunning ? '⏳ Ejecutando...' : '▶ Ejecutar ahora'}</button>
+                <button class="btn-sec" onclick="openEvidences('${escapeHtml(auto.name)}')">🖼️ (${evdCount})</button>
+                <button class="btn-sec" onclick="openLogs('${escapeHtml(auto.name)}')">📄 Logs</button>
+              </div>
+              <div class="actions-secondary">
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button class="btn-config" onclick="openConfigModal('${escapeHtml(auto.name)}')">⚙️ Config</button>
+                  <button class="btn-sec" onclick="openEditorModal('${escapeHtml(auto.name)}')" style="border-color: rgba(139, 92, 246, 0.35); color: var(--purple); white-space: nowrap;">✏️ Editar</button>
+                </div>
+                <div style="display:flex; gap:2px; flex-shrink:0;">
+                  <button class="btn-ghost-danger" onclick="clearEvidences('${escapeHtml(auto.name)}')" title="Limpiar evidencias">🗑️</button>
+                  <button class="btn-ghost-danger" onclick="deleteProject('${escapeHtml(auto.name)}')" title="Eliminar proyecto">✕</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Expone el renderizado de tarjetas para que otros paneles reutilicen esta vista.
+    window.renderAutomationProjects = (projects, targetContainer, idScope = '', sourceData = null) => {
+      if (sourceData && Array.isArray(sourceData.projects)) {
+        globalData = sourceData;
+        syncRunningTimers(globalData.projects);
+      }
+      renderProjects(projects, targetContainer, idScope);
+    };
+
+    // Abre el visor de evidencias en la imagen solicitada.
+    function openLightbox(projectName, startIndex = 0) {
+      const auto = globalData.projects.find(p => p.name === projectName);
+      const evidences = auto ? (auto.evidences || []) : [];
+      if (!evidences.length) return;
+
+      lightboxState.projectName = projectName;
+      lightboxState.evidences = evidences;
+      lightboxState.index = Math.max(0, Math.min(startIndex, evidences.length - 1));
+      lightboxState.zoom = 1;
+
+      renderLightboxSlide();
+      document.getElementById('evidenceLightbox').classList.add('open');
+    }
+
+    // Actualiza imagen, contador, navegación y nivel de zoom del visor.
+    function renderLightboxSlide() {
+      const { projectName, evidences, index, zoom } = lightboxState;
+      const currentFile = evidences[index];
+      const imgEl = document.getElementById('lightboxImg');
+      const titleEl = document.getElementById('lightboxTitle');
+      const counterEl = document.getElementById('lightboxCounter');
+      const zoomBtnEl = document.getElementById('zoomLevelBtn');
+      const prevBtn = document.querySelector('.lightbox-nav.prev');
+      const nextBtn = document.querySelector('.lightbox-nav.next');
+
+      imgEl.src = `/evidences/${projectName}/${encodeURIComponent(currentFile)}`;
+      imgEl.style.transform = `scale(${zoom})`;
+      imgEl.classList.toggle('zoomed-in', zoom > 1);
+
+      titleEl.innerText = `${projectName} — ${currentFile}`;
+      counterEl.innerText = `${index + 1} / ${evidences.length}`;
+      zoomBtnEl.innerText = `${Math.round(zoom * 100)}%`;
+
+      prevBtn.disabled = evidences.length <= 1;
+      nextBtn.disabled = evidences.length <= 1;
+
+      if (zoom === 1) {
+        const stage = document.getElementById('lightboxStage');
+        stage.scrollTop = 0;
+        stage.scrollLeft = 0;
+      }
+    }
+
+    // Cambia la imagen del visor, permitiendo avanzar o retroceder en bucle.
+    function navigateLightbox(delta) {
+      const total = lightboxState.evidences.length;
+      if (!total) return;
+      lightboxState.index = (lightboxState.index + delta + total) % total;
+      lightboxState.zoom = 1;
+      renderLightboxSlide();
+    }
+
+    // Aplica un nivel de zoom limitado al rango permitido.
+    function setZoom(newZoom) {
+      lightboxState.zoom = Math.max(1, Math.min(4, Number(newZoom.toFixed(2))));
+      renderLightboxSlide();
+    }
+
+    // Incrementa o reduce el zoom actual.
+    function adjustZoom(delta) { setZoom(lightboxState.zoom + delta); }
+    // Restablece el zoom del visor al tamaño original.
+    function resetZoom() { setZoom(1); }
+
+    // Alterna entre el tamaño original y un zoom ampliado al pulsar la imagen.
+    function toggleImageZoom(event) {
+      event.stopPropagation();
+      setZoom(lightboxState.zoom > 1 ? 1 : 2);
+    }
+
+    // Cierra el visor y restablece su nivel de zoom.
+    function closeLightbox() {
+      lightboxState.zoom = 1;
+      document.getElementById('evidenceLightbox').classList.remove('open');
+    }
+
+    document.addEventListener('keydown', (e) => {
+      const confirmEl = document.getElementById('confirmModal');
+      if (confirmEl && confirmEl.classList.contains('open')) {
+        if (e.key === 'Escape') { e.preventDefault(); resolveConfirmModal(false); }
+        return;
+      }
+
+      const lb = document.getElementById('evidenceLightbox');
+      if (lb && lb.classList.contains('open')) {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); navigateLightbox(-1); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); navigateLightbox(1); }
+        else if (e.key === 'Escape') { e.preventDefault(); closeLightbox(); }
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        const findInput = document.getElementById('editorFindInput');
+        const modalOpen = document.getElementById('modal').classList.contains('open');
+        if (modalOpen && findInput) {
+          e.preventDefault();
+          findInput.focus();
+          findInput.select();
+        }
+      }
+    });
+
+    // Abre la configuración del proyecto para editar grupo y variables de entorno.
+    async function openConfigModal(name) {
+      const auto = globalData.projects.find(p => p.name === name);
+      if (!auto) {
+        showToast('No se encontró el proyecto', 'error');
+        return;
+      }
+
+      document.getElementById('modalTitle').innerText = `Configuración: ${name}`;
+      const envVars = auto.envVars || {};
+      const currentGroup = auto.group || 'General';
+
+      let rows = Object.entries(envVars).map(([k, v]) => `
+        <tr>
+          <td><input type="text" class="env-key" value="${escapeHtml(k)}"></td>
+          <td><input type="text" class="env-val" value="${escapeHtml(v)}"></td>
+          <td><button class="btn-ghost-danger" onclick="this.closest('tr').remove()">✕</button></td>
+        </tr>
+      `).join('');
+
+      document.getElementById('modalBody').innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:16px;">
+          <div>
+            <label style="font-size:0.85rem; color:var(--muted); display:block; margin-bottom:6px;">Grupo / Entorno</label>
+            <input type="text" id="modalGroup" value="${escapeHtml(currentGroup)}" style="width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:9px 12px; border-radius:8px; outline:none;">
+          </div>
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <label style="font-size:0.85rem; color:var(--muted);">Variables de Entorno (.env)</label>
+              <button class="btn-sec" onclick="addEnvRow()">+ Añadir</button>
+            </div>
+            <table class="env-table" id="envTable">
+              <thead><tr><th>Clave</th><th>Valor</th><th style="width:50px;"></th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+          <button class="btn-save" onclick="saveConfigModal('${escapeHtml(name)}')" style="padding:10px; font-weight:700;">Guardar Configuración</button>
+        </div>
+      `;
+      document.getElementById('modal').classList.add('open');
+    }
+
+    // Añade una fila vacía para capturar otra variable de entorno.
+    function addEnvRow() {
+      const tbody = document.querySelector('#envTable tbody');
+      if (!tbody) return;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td><input type="text" class="env-key"></td><td><input type="text" class="env-val"></td><td><button class="btn-ghost-danger" onclick="this.closest('tr').remove()">✕</button></td>`;
+      tbody.appendChild(tr);
+    }
+
+    // Valida y guarda en el servidor el grupo y las variables del proyecto.
+    async function saveConfigModal(name) {
+      const project = globalData.projects.find(p => p.name === name);
+      const groupInput = document.getElementById('modalGroup');
+      const group = groupInput ? groupInput.value.trim() : 'General';
+
+      const envVars = {};
+      document.querySelectorAll('#envTable tbody tr').forEach(tr => {
+        const keyInput = tr.querySelector('.env-key');
+        const valInput = tr.querySelector('.env-val');
+        if (keyInput && valInput) {
+          const k = keyInput.value.trim();
+          const v = valInput.value.trim();
+          if (k) envVars[k] = v;
+        }
+      });
+
+      try {
+        const res = await fetch(`/api/automations/${encodeURIComponent(name)}/config`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            enabled: project ? project.enabled : false,
+            cron: project ? project.cron : '',
+            group,
+            envVars
+          })
+        });
+
+        if (res.ok) {
+          showToast('Configuración guardada correctamente');
+          closeModal();
+          await loadData();
+          refreshVisibleHomeDashboard();
+        } else {
+          showToast('Error al guardar la configuración', 'error');
+        }
+      } catch (e) {
+        showToast('Error de conexión', 'error');
+      }
+    }
+
+    // Indica si el archivo actual tiene cambios pendientes de guardar.
+    function updateEditorDirtyBadge() {
+      const badgeEl = document.getElementById('editorDirtyBadge');
+      if (!badgeEl || !currentEditingPath) return;
+      const isDirty = editorDirtyPaths.has(currentEditingPath);
+      badgeEl.className = isDirty ? 'dirty-pill' : 'clean-pill';
+      badgeEl.innerText = isDirty ? '● Cambios sin guardar' : '✓ Guardado';
+    }
+
+    // Detecta cambios en el editor y actualiza pestañas y estado de guardado.
+    function onEditorTextareaInput() {
+      const area = document.getElementById('codeEditorArea');
+      if (!area || !currentEditingPath) return;
+      const baseline = editorSavedContents[currentEditingPath] ?? '';
+      if (area.value !== baseline) editorDirtyPaths.add(currentEditingPath);
+      else editorDirtyPaths.delete(currentEditingPath);
+      editorSearchIndex = -1;
+      renderEditorFileTabs(currentEditorProjectName, editorFilesList, currentEditingPath);
+      updateEditorDirtyBadge();
+    }
+
+    // Busca la siguiente o anterior coincidencia y desplaza el editor hasta ella.
+    function findInEditor(direction = 1) {
+      const area = document.getElementById('codeEditorArea');
+      const input = document.getElementById('editorFindInput');
+      const countEl = document.getElementById('editorFindCount');
+      if (!area || !input) return;
+
+      const query = input.value;
+      if (!query) {
+        editorSearchIndex = -1;
+        if (countEl) countEl.innerText = '';
+        return;
+      }
+
+      const text = area.value;
+      const lowerText = text.toLowerCase();
+      const lowerQuery = query.toLowerCase();
+
+      const matches = [];
+      let pos = lowerText.indexOf(lowerQuery);
+      while (pos !== -1) {
+        matches.push(pos);
+        pos = lowerText.indexOf(lowerQuery, pos + Math.max(1, lowerQuery.length));
+      }
+
+      if (!matches.length) {
+        editorSearchIndex = -1;
+        if (countEl) countEl.innerText = '0 coinc.';
+        return;
+      }
+
+      if (editorSearchIndex === -1) {
+        editorSearchIndex = direction >= 0 ? 0 : matches.length - 1;
+      } else {
+        editorSearchIndex = (editorSearchIndex + direction + matches.length) % matches.length;
+      }
+
+      const startIdx = matches[editorSearchIndex];
+      const endIdx = startIdx + query.length;
+
+      area.focus();
+      area.setSelectionRange(startIdx, endIdx);
+
+      const linesBefore = text.slice(0, startIdx).split('\n').length;
+      const totalLines = Math.max(1, text.split('\n').length);
+      area.scrollTop = Math.max(0, ((linesBefore - 2) / totalLines) * area.scrollHeight);
+
+      if (countEl) countEl.innerText = `${editorSearchIndex + 1} / ${matches.length}`;
+    }
+
+    // Dibuja las pestañas de archivos y marca el archivo activo o modificado.
+    function renderEditorFileTabs(projName, files, activePath) {
+      const tabsEl = document.getElementById('editorFileTabs');
+      const activeEl = document.getElementById('editorActivePath');
+      if (!tabsEl) return;
+
+      if (!files.length) {
+        tabsEl.innerHTML = '<span style="color:var(--muted); font-size:0.82rem;">No se encontraron ficheros dentro de features/.</span>';
+        if (activeEl) activeEl.innerText = '';
+        return;
+      }
+
+      tabsEl.innerHTML = files.map(f => {
+        const shortName = f.replace(/^features\//, '');
+        const isActive = f === activePath;
+        const dirtyMark = editorDirtyPaths.has(f) ? ' •' : '';
+        return `<button class="btn-sec ${isActive ? 'btn-primary-action' : ''}" data-editor-file="${escapeHtml(f)}" onclick="loadProjectFile('${escapeHtml(projName)}', decodeURIComponent('${encodeURIComponent(f)}'))">${escapeHtml(shortName + dirtyMark)}</button>`;
+      }).join('');
+
+      if (activeEl) {
+        activeEl.innerText = activePath ? `Archivo: ${activePath}` : '';
+      }
+    }
+
+    // Inicializa el editor y carga la lista de archivos disponibles del proyecto.
+    async function openEditorModal(name) {
+      currentEditorProjectName = name;
+      editorFilesList = [];
+      currentEditingPath = '';
+      editorSavedContents = {};
+      editorDirtyPaths.clear();
+      editorSearchIndex = -1;
+
+      document.getElementById('modalTitle').innerText = `✏️ Editor de Código BDD: ${name}`;
+      document.getElementById('modalBody').innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <div id="editorFileTabs" class="editor-file-tabs"><span style="color:var(--muted); font-size:0.82rem;">Buscando ficheros en features/...</span></div>
+          <div class="editor-toolbar">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <span id="editorActivePath" class="editor-file-active"></span>
+              <span id="editorDirtyBadge" class="clean-pill">✓ Guardado</span>
+            </div>
+            <div class="editor-find-group">
+              <input type="text" id="editorFindInput" class="editor-find-input" placeholder="Buscar en fichero (Ctrl+F)..." oninput="editorSearchIndex = -1; findInEditor(1)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); findInEditor(event.shiftKey ? -1 : 1); }">
+              <span id="editorFindCount" style="font-size:0.75rem; color:var(--muted); min-width:46px; text-align:center;"></span>
+              <button class="btn-sec" onclick="findInEditor(-1)" title="Anterior" style="padding:5px 8px;">↑</button>
+              <button class="btn-sec" onclick="findInEditor(1)" title="Siguiente" style="padding:5px 8px;">↓</button>
+            </div>
+          </div>
+          <textarea id="codeEditorArea" rows="14" oninput="onEditorTextareaInput()" style="width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:12px; font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size:0.85rem; border-radius:8px; outline:none;"></textarea>
+          <div style="display:flex; justify-content:flex-end; gap:10px;">
+            <button class="btn-sec" id="btnCopyEditorFile" onclick="copyEditorContent()">📋 Copiar</button>
+            <button class="btn-save" id="btnSaveEditorFile" onclick="saveProjectFile('${escapeHtml(name)}')" disabled>💾 Guardar Cambios</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('modal').classList.add('open');
+
+      try {
+        const res = await fetch(`/api/automations/${encodeURIComponent(name)}/files`);
+        const data = await res.json();
+        editorFilesList = Array.isArray(data.files) ? data.files : [];
+        renderEditorFileTabs(name, editorFilesList, '');
+
+        if (editorFilesList.length > 0) {
+          await loadProjectFile(name, editorFilesList[0], { silentToast: true });
+          const saveBtn = document.getElementById('btnSaveEditorFile');
+          if (saveBtn) saveBtn.disabled = false;
+        } else {
+          document.getElementById('codeEditorArea').value = '';
+        }
+      } catch (e) {
+        showToast('Error al listar ficheros de features/', 'error');
+      }
+    }
+
+    // Carga un archivo en el editor sin sobrescribir cambios locales pendientes.
+    async function loadProjectFile(projName, filePath, opts = {}) {
+      currentEditingPath = filePath;
+      editorSearchIndex = -1;
+      const countEl = document.getElementById('editorFindCount');
+      if (countEl) countEl.innerText = '';
+      renderEditorFileTabs(projName, editorFilesList, filePath);
+
+      try {
+        const res = await fetch(`/api/automations/${encodeURIComponent(projName)}/file?path=${encodeURIComponent(filePath)}`);
+        if (!res.ok) {
+          showToast('Error al cargar fichero', 'error');
+          return;
+        }
+        const text = await res.text();
+        if (!editorDirtyPaths.has(filePath)) {
+          editorSavedContents[filePath] = text;
+        }
+        const area = document.getElementById('codeEditorArea');
+        if (area) {
+          area.value = editorDirtyPaths.has(filePath) && typeof editorSavedContents[filePath] === 'string'
+            ? area.value
+            : text;
+        }
+        updateEditorDirtyBadge();
+        if (!opts.silentToast) {
+          showToast(`Cargado ${filePath}`);
+        }
+      } catch (e) {
+        showToast('Error al cargar fichero', 'error');
+      }
+    }
+
+    // Guarda en el servidor el contenido modificado del archivo abierto.
+    async function saveProjectFile(projName) {
+      if (!currentEditingPath) {
+        showToast('No hay ningún fichero seleccionado', 'error');
+        return;
+      }
+      const content = document.getElementById('codeEditorArea').value;
+      try {
+        const res = await fetch(`/api/automations/${encodeURIComponent(projName)}/file`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filePath: currentEditingPath, content })
+        });
+        if (res.ok) {
+          editorSavedContents[currentEditingPath] = content;
+          editorDirtyPaths.delete(currentEditingPath);
+          renderEditorFileTabs(projName, editorFilesList, currentEditingPath);
+          updateEditorDirtyBadge();
+          showToast(`Guardado ${currentEditingPath}`);
+        } else {
+          showToast('Error al guardar', 'error');
+        }
+      } catch (e) {
+        showToast('Error de red', 'error');
+      }
+    }
+
+    // Abre el formulario para generar un Test Plan desde requisitos y documentos.
+    function openTestPlanModal() {
+      attachedFilesArray = [];
+      document.getElementById('modalTitle').innerText = `🎫 Generador de Test Plan con IA`;
+      document.getElementById('modalBody').innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:16px;">
+          <div><label style="font-size:0.85rem; color:var(--muted)">Clave Proyecto Jira</label><input type="text" id="tpProjectKey" value="QA" style="width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:10px; border-radius:8px;"></div>
+          <div><label style="font-size:0.85rem; color:var(--muted)">Descripción</label><textarea id="tpDescription" rows="4" placeholder="Describe los requisitos..." style="width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:10px; border-radius:8px;"></textarea></div>
+          <div><label style="font-size:0.85rem; color:var(--muted)">Adjuntar Docs</label><div class="dropzone" onclick="document.getElementById('tpFileInput').click()">📂 <span id="tpFileName">Seleccionar archivos PDF/TXT</span><input type="file" id="tpFileInput" multiple accept=".pdf,.txt,.csv,.md" style="display:none" onchange="handleTpFilesSelect(this, 'tpFileName')"></div></div>
+          <button id="btnSubmitTp" class="btn-primary-action" onclick="submitTestPlanGeneration()" style="padding:12px; font-weight:700;">🚀 Generar Test Plan</button>
+          <div id="tpSpinnerBox" class="spinner-box"><div class="spinner-row"><div class="spinner"></div><div><div>Procesando con Ollama...</div></div></div></div>
+        </div>
+      `;
+      document.getElementById('modal').classList.add('open');
+    }
+
+    // Lee documentos seleccionados y prepara su contenido para enviarlo al backend.
+    function handleTpFilesSelect(input, labelId) {
+      if (input.files && input.files.length > 0) {
+        const files = Array.from(input.files);
+        document.getElementById(labelId).innerText = `${files.length} archivo(s) seleccionado(s)`;
+        attachedFilesArray = [];
+        files.forEach(file => {
+          const reader = new FileReader();
+          if (file.type === 'application/pdf') {
+            reader.onload = e => attachedFilesArray.push({ name: file.name, type: 'pdf', base64: e.target.result.split(',')[1] });
+            reader.readAsDataURL(file);
+          } else {
+            reader.onload = e => attachedFilesArray.push({ name: file.name, type: 'text', content: e.target.result });
+            reader.readAsText(file, 'utf-8');
+          }
+        });
+      }
+    }
+
+    // Envía los requisitos y adjuntos para generar el Test Plan.
+    async function submitTestPlanGeneration() {
+      const projectKey = document.getElementById('tpProjectKey').value.trim();
+      const description = document.getElementById('tpDescription').value.trim();
+      if (!projectKey || !description) { showToast('Indica clave y descripción', 'error'); return; }
+
+      const btn = document.getElementById('btnSubmitTp');
+      const spinnerBox = document.getElementById('tpSpinnerBox');
+      btn.disabled = true; spinnerBox.style.display = 'flex';
+
+      try {
+        const res = await fetch('/api/jira/generate-testplan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ projectKey, description, filesData: attachedFilesArray })
+        });
+        const data = await res.json();
+        spinnerBox.style.display = 'none'; btn.disabled = false;
+        if (res.ok) { renderTestPlanResultModal(data); showToast('Test Plan generado'); }
+        else { showToast(data.error || 'Error', 'error'); }
+      } catch (e) { spinnerBox.style.display = 'none'; btn.disabled = false; showToast('Error de conexión', 'error'); }
+    }
+
+    // Muestra los casos generados y sus pasos en la ventana de resultados.
+    function renderTestPlanResultModal(data) {
+      currentTestPlanCases = data.testCases || [];
+      document.getElementById('modalTitle').innerText = `📋 Test Plan: ${data.testPlanTitle}`;
+      const tabs = currentTestPlanCases.map((tc, idx) => `<button class="btn-sec ${idx === 0 ? 'btn-primary-action' : ''}" onclick="switchTCTab(${idx})" id="tctab-${idx}">${tc.tcKey}</button>`).join('');
+      const panels = currentTestPlanCases.map((tc, idx) => `
+        <div class="tc-content-pane" id="tcpanel-${idx}" style="display: ${idx === 0 ? 'block' : 'none'}; margin-top: 14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;"><strong>${escapeHtml(tc.tcKey)} - ${escapeHtml(tc.tcName)}</strong><button class="btn-save" onclick="downloadTcCsv(${idx})">📥 CSV</button></div>
+          <table class="csv-preview-table"><thead><tr><th>Acción</th><th>Datos</th><th>Resultados</th></tr></thead><tbody>
+            ${(tc.csvRows || []).map(r => `<tr><td>${escapeHtml(r['Acción'])}</td><td>${escapeHtml(r['Datos'])}</td><td>${escapeHtml(r['Resultados Esperados'])}</td></tr>`).join('')}
+          </tbody></table>
+        </div>
+      `).join('');
+      document.getElementById('modalBody').innerHTML = `<div style="display:flex; flex-direction:column; gap:16px;"><div><strong>Objetivo:</strong> ${escapeHtml(data.objective)}</div><div style="display:flex; gap:8px;">${tabs}</div>${panels}</div>`;
+    }
+
+    // Cambia el caso de prueba visible en el resultado del Test Plan.
+    function switchTCTab(idx) {
+      document.querySelectorAll('.tc-content-pane').forEach((el, i) => el.style.display = i === idx ? 'block' : 'none');
+      document.querySelectorAll('[id^="tctab-"]').forEach((el, i) => { el.className = i === idx ? 'btn-primary-action' : 'btn-sec'; });
+    }
+
+    // Descarga como CSV las filas del caso seleccionado.
+    function downloadTcCsv(idx) {
+      const tc = currentTestPlanCases[idx];
+      const blob = new Blob(["\uFEFF" + tc.csvContent], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `${tc.tcKey}.csv`;
+      link.click();
+      showToast('CSV descargado');
+    }
+
+    // Abre el formulario para generar y publicar Test Cases en Jira.
+    function openJiraGenModal() {
+      attachedFilesArray = [];
+      document.getElementById('modalTitle').innerText = `🔗 Crear Test Cases en Jira`;
+      document.getElementById('modalBody').innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:16px;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div><label style="font-size:0.8rem; color:var(--muted)">URL Jira</label><input type="text" id="jiraBaseUrl" placeholder="https://empresa.atlassian.net" style="width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:8px; border-radius:6px;"></div>
+            <div><label style="font-size:0.8rem; color:var(--muted)">Email Jira</label><input type="text" id="jiraUserEmail" placeholder="correo@empresa.com" style="width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:8px; border-radius:6px;"></div>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div><label style="font-size:0.8rem; color:var(--muted)">Token API</label><input type="password" id="jiraApiToken" placeholder="Token" style="width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:8px; border-radius:6px;"></div>
+            <div><label style="font-size:0.8rem; color:var(--muted)">Proyecto</label><input type="text" id="jiraGenProjectKey" value="QA" style="width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:8px; border-radius:6px;"></div>
+          </div>
+          <div><label style="font-size:0.8rem; color:var(--muted)">Descripción</label><textarea id="jiraGenDescription" rows="3" placeholder="Requisitos..." style="width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:8px; border-radius:6px;"></textarea></div>
+          <div><label style="font-size:0.8rem; color:var(--muted)">Docs</label><div class="dropzone" onclick="document.getElementById('jiraGenFileInput').click()">📂 <span id="jiraGenFileName">Seleccionar archivos</span><input type="file" id="jiraGenFileInput" multiple accept=".pdf,.txt,.csv,.md" style="display:none" onchange="handleTpFilesSelect(this, 'jiraGenFileName')"></div></div>
+          <button id="btnSubmitJiraGen" class="btn-save" onclick="submitJiraTestCasesCreation()" style="padding:12px; font-weight:700;">🚀 Publicar en Jira</button>
+          <div id="jiraGenSpinnerBox" class="spinner-box"><div class="spinner-row"><div class="spinner"></div><div><div>Publicando en Jira...</div></div></div></div>
+        </div>
+      `;
+      document.getElementById('modal').classList.add('open');
+    }
+
+    // Envía la solicitud de creación de Test Cases a Jira y muestra el resultado.
+    async function submitJiraTestCasesCreation() {
+      const jiraBaseUrl = document.getElementById('jiraBaseUrl').value.trim();
+      const jiraUserEmail = document.getElementById('jiraUserEmail').value.trim();
+      const jiraApiToken = document.getElementById('jiraApiToken').value.trim();
+      const projectKey = document.getElementById('jiraGenProjectKey').value.trim();
+      const description = document.getElementById('jiraGenDescription').value.trim();
+
+      if (!jiraBaseUrl || !jiraUserEmail || !jiraApiToken || !projectKey || !description) {
+        showToast('Completa todos los campos', 'error'); return;
+      }
+
+      const btn = document.getElementById('btnSubmitJiraGen');
+      const spinnerBox = document.getElementById('jiraGenSpinnerBox');
+      btn.disabled = true; spinnerBox.style.display = 'flex';
+
+      try {
+        const res = await fetch('/api/jira/create-testcases', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ projectKey, description, filesData: attachedFilesArray, jiraBaseUrl, jiraUserEmail, jiraApiToken })
+        });
+        const data = await res.json();
+        spinnerBox.style.display = 'none'; btn.disabled = false;
+        if (res.ok) { showToast(`¡${data.createdIssues.length} TCs creados en Jira!`); closeModal(); }
+        else { showToast(data.error || 'Error', 'error'); }
+      } catch (e) { spinnerBox.style.display = 'none'; btn.disabled = false; showToast('Error de conexión', 'error'); }
+    }
+
+    // Abre el formulario para sincronizar y ejecutar un Test Case de Jira.
+    function openJiraExecModal() {
+      document.getElementById('modalTitle').innerText = `🚀 Ejecutar TC desde Jira`;
+      document.getElementById('modalBody').innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:16px;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div><label style="font-size:0.8rem; color:var(--muted)">URL Jira</label><input type="text" id="execJiraBaseUrl" placeholder="https://empresa.atlassian.net" style="width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:8px; border-radius:6px;"></div>
+            <div><label style="font-size:0.8rem; color:var(--muted)">Email Jira</label><input type="text" id="execJiraUserEmail" placeholder="correo@empresa.com" style="width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:8px; border-radius:6px;"></div>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div><label style="font-size:0.8rem; color:var(--muted)">Token API</label><input type="password" id="execJiraApiToken" placeholder="Token" style="width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:8px; border-radius:6px;"></div>
+            <div><label style="font-size:0.8rem; color:var(--muted)">Clave Test Case</label><input type="text" id="execTestCaseKey" placeholder="ej. QA-104" style="width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:8px; border-radius:6px;"></div>
+          </div>
+          <button id="btnSubmitJiraExec" class="btn-primary-action" onclick="submitJiraTestCaseExecution()" style="padding:12px; font-weight:700;">▶ Sincronizar y Ejecutar</button>
+          <div id="jiraExecSpinnerBox" class="spinner-box"><div class="spinner-row"><div class="spinner"></div><div><div>Ejecutando...</div></div></div></div>
+        </div>
+      `;
+      document.getElementById('modal').classList.add('open');
+    }
+
+    // Envía a Jira la ejecución solicitada y refresca los datos al completarse.
+    async function submitJiraTestCaseExecution() {
+      const jiraBaseUrl = document.getElementById('execJiraBaseUrl').value.trim();
+      const jiraUserEmail = document.getElementById('execJiraUserEmail').value.trim();
+      const jiraApiToken = document.getElementById('execJiraApiToken').value.trim();
+      const testCaseKey = document.getElementById('execTestCaseKey').value.trim();
+
+      if (!jiraBaseUrl || !jiraUserEmail || !jiraApiToken || !testCaseKey) {
+        showToast('Completa todos los campos', 'error'); return;
+      }
+
+      const btn = document.getElementById('btnSubmitJiraExec');
+      const spinnerBox = document.getElementById('jiraExecSpinnerBox');
+      btn.disabled = true; spinnerBox.style.display = 'flex';
+
+      try {
+        const res = await fetch('/api/jira/run-testcase', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ testCaseKey, jiraBaseUrl, jiraUserEmail, jiraApiToken })
+        });
+        const data = await res.json();
+        spinnerBox.style.display = 'none'; btn.disabled = false;
+        if (res.ok) { showToast(data.message); closeModal(); loadData(); }
+        else { showToast(data.error || 'Error', 'error'); }
+      } catch (e) { spinnerBox.style.display = 'none'; btn.disabled = false; showToast('Error de red', 'error'); }
+    }
+
+    let selectedQaLibraryTestCase = null;
+
+    // Abre el flujo de importación desde QA_Library y carga sus opciones de Jira.
+    function openImportPanel(issueKey = '') {
+      const panel = document.getElementById('importPanel');
+      const toggle = document.getElementById('importToggleBtn');
+      if (!panel || !toggle) return;
+      panel.hidden = false;
+      toggle.setAttribute('aria-expanded', 'true');
+      panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      selectedQaLibraryTestCase = null;
+      document.getElementById('selectedQaLibraryTc').hidden = true;
+      document.getElementById('gherkinReview').hidden = true;
+      document.getElementById('btnPreviewGherkin').disabled = true;
+      document.getElementById('qaLibraryIssueCombo').innerHTML = '<option value="">Cargando opciones desde Jira...</option>';
+      document.getElementById('qaLibraryStatus').innerText = 'Cargando combos de QA_Library...';
+      document.getElementById('importProgressBox').style.display = 'none';
+      document.getElementById('btnApproveGherkin').disabled = false;
+      setImportProgressUI(0, '');
+      const searchInput = document.getElementById('qaLibrarySearchInput');
+      searchInput.value = issueKey ? String(issueKey).trim() : '';
+      loadQaLibraryCombos();
+      if (!issueKey) searchInput.focus({ preventScroll: true });
+    }
+
+    window.openImportModal = openImportPanel;
+
+    // Oculta el panel de importación y devuelve el foco a su botón de apertura.
+    function closeImportPanel() {
+      const panel = document.getElementById('importPanel');
+      const toggle = document.getElementById('importToggleBtn');
+      if (panel) panel.hidden = true;
+      if (toggle) {
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.focus({ preventScroll: true });
+      }
+    }
+
+    // Actualiza el porcentaje y el texto del progreso de creación.
+    function setImportProgressUI(percent, stepText) {
+      const pct = Math.max(0, Math.min(100, Number(percent) || 0));
+      const bar = document.getElementById('importProgressBar');
+      const pctLabel = document.getElementById('importPercentLabel');
+      const stepLabel = document.getElementById('importStepLabel');
+      if (bar) bar.style.width = `${pct}%`;
+      if (pctLabel) pctLabel.innerText = `${pct}%`;
+      if (stepLabel && stepText) stepLabel.innerText = stepText;
+    }
+
+    // Carga proyecto y tipos de Jira antes de buscar Test Cases de QA_Library.
+    async function loadQaLibraryCombos() {
+      const projectCombo = document.getElementById('qaLibraryProjectCombo');
+      const typeCombo = document.getElementById('qaLibraryIssueTypeCombo');
+      const issueCombo = document.getElementById('qaLibraryIssueCombo');
+      const status = document.getElementById('qaLibraryStatus');
+      projectCombo.disabled = true;
+      typeCombo.disabled = true;
+      issueCombo.disabled = true;
+
+      try {
+        const response = await fetch('/api/qa-library/test-cases/metadata');
+        const data = await response.json();
+        if (!response.ok || !data.ok) {
+          throw new Error(data.error || 'No se pudieron cargar las opciones de Jira.');
+        }
+
+        const project = data.project || { key: 'QAL', name: 'QA_Library' };
+        projectCombo.innerHTML = `<option value="${escapeHtml(project.key)}">${escapeHtml(project.name)} (${escapeHtml(project.key)})</option>`;
+        projectCombo.disabled = false;
+        typeCombo.innerHTML =
+          '<option value="ALL">Todos los tipos de Test Case</option>' +
+          (Array.isArray(data.issueTypes) ? data.issueTypes : [])
+            .map(type => `<option value="${escapeHtml(type)}">${escapeHtml(type)}</option>`)
+            .join('');
+        typeCombo.disabled = false;
+        issueCombo.disabled = false;
+        await searchQaLibraryTestCases();
+      } catch (error) {
+        projectCombo.innerHTML = '<option value="QAL">QA_Library (QAL)</option>';
+        projectCombo.disabled = false;
+        typeCombo.innerHTML = '<option value="ALL">Todos los tipos de Test Case</option>';
+        typeCombo.disabled = false;
+        issueCombo.disabled = false;
+        issueCombo.innerHTML = '<option value="">No se pudieron cargar opciones</option>';
+        status.innerText = error.message || 'No se pudieron cargar las opciones de Jira.';
+      }
+    }
+
+    // Convierte los Test Cases encontrados en opciones del selector.
+    function renderQaLibraryTestCaseResults(issues) {
+      const issueCombo = document.getElementById('qaLibraryIssueCombo');
+      issueCombo.innerHTML =
+        '<option value="">-- Selecciona un Test Case --</option>' +
+        issues.map(issue => {
+          const label = `${issue.key} — ${issue.summary || 'Sin resumen'}${issue.status ? ` · ${issue.status}` : ''}`;
+          return `<option value="${escapeHtml(issue.key)}">${escapeHtml(label)}</option>`;
+        }).join('');
+    }
+
+    // Busca Test Cases y, si no hay coincidencias, ofrece opciones recientes.
+    async function searchQaLibraryTestCases() {
+      const query = document.getElementById('qaLibrarySearchInput').value.trim();
+      const button = document.getElementById('qaLibrarySearchBtn');
+      const status = document.getElementById('qaLibraryStatus');
+      const issueCombo = document.getElementById('qaLibraryIssueCombo');
+      const issueType = document.getElementById('qaLibraryIssueTypeCombo').value || 'ALL';
+      selectedQaLibraryTestCase = null;
+      document.getElementById('selectedQaLibraryTc').hidden = true;
+      document.getElementById('gherkinReview').hidden = true;
+      document.getElementById('btnPreviewGherkin').disabled = true;
+      button.disabled = true;
+      issueCombo.disabled = true;
+      issueCombo.innerHTML = '<option value="">Buscando opciones en Jira...</option>';
+      status.innerText = 'Buscando Test Cases en QA_Library...';
+
+      try {
+        const params = new URLSearchParams({ q: query, issueType });
+        const response = await fetch(`/api/qa-library/test-cases?${params}`);
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || 'No se pudieron consultar los Test Cases.');
+
+        let issues = Array.isArray(data.issues) ? data.issues : [];
+        let showingRecentOptions = false;
+        if (!issues.length && /^QAL-\d+$/i.test(query)) {
+          const issueKey = query.toUpperCase();
+          status.innerText = `No aparece ${issueKey} en la lista. Puedes probar la consulta directa en Jira.`;
+          renderQaLibraryTestCaseResults([{
+            key: issueKey,
+            summary: 'Consultar esta clave directamente en Jira',
+            issueType: 'Test Case'
+          }]);
+          return;
+        }
+
+        if (!issues.length && query) {
+          const recentParams = new URLSearchParams({ issueType });
+          const recentResponse = await fetch(`/api/qa-library/test-cases?${recentParams}`);
+          const recentData = await recentResponse.json();
+          if (!recentResponse.ok || !recentData.ok) {
+            throw new Error(recentData.error || 'No se pudieron cargar opciones recientes de QA_Library.');
+          }
+          issues = Array.isArray(recentData.issues) ? recentData.issues : [];
+          showingRecentOptions = issues.length > 0;
+        }
+
+        if (!issues.length) {
+          status.innerText = 'No se encontraron Test Cases en QA_Library con esa búsqueda.';
+          issueCombo.innerHTML = '<option value="">No hay Test Cases para esa selección</option>';
+          return;
+        }
+
+        status.innerText = showingRecentOptions
+          ? `Sin coincidencias para "${query}". Opciones recientes de QA_Library:`
+          : `${issues.length} Test Case(s) encontrados en QA_Library.`;
+        renderQaLibraryTestCaseResults(issues);
+      } catch (error) {
+        status.innerText = error.message || 'Error consultando QA_Library.';
+        showToast(status.innerText, 'error');
+      } finally {
+        button.disabled = false;
+        issueCombo.disabled = false;
+      }
+    }
+
+    // Procesa el cambio del selector y carga el Test Case elegido.
+    function onQaLibraryIssueChange() {
+      const issueKey = document.getElementById('qaLibraryIssueCombo').value;
+      if (!issueKey) {
+        selectedQaLibraryTestCase = null;
+        document.getElementById('selectedQaLibraryTc').hidden = true;
+        document.getElementById('gherkinReview').hidden = true;
+        document.getElementById('btnPreviewGherkin').disabled = true;
+        return;
+      }
+      selectQaLibraryTestCase(issueKey);
+    }
+
+    // Obtiene de Jira los pasos y metadatos del Test Case seleccionado.
+    async function selectQaLibraryTestCase(issueKey) {
+      const status = document.getElementById('qaLibraryStatus');
+      const selectedPanel = document.getElementById('selectedQaLibraryTc');
+      const previewButton = document.getElementById('btnPreviewGherkin');
+      const reviewPanel = document.getElementById('gherkinReview');
+      status.innerText = `Leyendo pasos de ${issueKey} en Jira...`;
+      selectedPanel.hidden = true;
+      reviewPanel.hidden = true;
+      previewButton.disabled = true;
+      selectedQaLibraryTestCase = null;
+
+      try {
+        const response = await fetch(`/api/qa-library/test-cases/${encodeURIComponent(issueKey)}`);
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || 'No se pudo leer el Test Case.');
+
+        selectedQaLibraryTestCase = data.testCase;
+        document.getElementById('qaLibraryIssueCombo').value = data.testCase.key;
+        document.getElementById('selectedQaLibraryTitle').innerText =
+          `${data.testCase.key} · ${data.testCase.summary}`;
+        document.getElementById('selectedQaLibraryMeta').innerText =
+          `${data.testCase.issueType} · ${data.testCase.steps.length} paso(s)`;
+        const jiraLink = document.getElementById('selectedQaLibraryLink');
+        jiraLink.href = data.testCase.url;
+        document.getElementById('qaLibraryStepList').innerHTML = data.testCase.steps.map((step, index) => `
+          <li>
+            <strong>${index + 1}. ${escapeHtml(step.action || 'Paso sin acción')}</strong>
+            ${step.data ? `<p><b>Datos:</b> ${escapeHtml(step.data)}</p>` : ''}
+            ${step.expected ? `<p><b>Resultado esperado:</b> ${escapeHtml(step.expected)}</p>` : ''}
+          </li>
+        `).join('');
+
+        const projectName = document.getElementById('importName');
+        if (!projectName.value.trim()) projectName.value = `${data.testCase.key.toLowerCase()}-bdd`;
+        selectedPanel.hidden = false;
+        previewButton.disabled = false;
+        status.innerText = `TC ${data.testCase.key} seleccionado. Revisa sus pasos y genera el borrador Gherkin.`;
+      } catch (error) {
+        status.innerText = error.message || 'Error leyendo el Test Case.';
+        showToast(status.innerText, 'error');
+      }
+    }
+
+    // Presenta el borrador Gherkin para revisarlo antes de crear la automatización.
+    function prepareGherkinReview() {
+      if (!selectedQaLibraryTestCase) {
+        showToast('Selecciona un Test Case antes de revisar el Gherkin.', 'error');
+        return;
+      }
+      const projectName = document.getElementById('importName').value.trim();
+      if (!projectName) {
+        showToast('Indica el nombre del proyecto.', 'error');
+        document.getElementById('importName').focus();
+        return;
+      }
+
+      document.getElementById('approvedGherkin').value = selectedQaLibraryTestCase.gherkinDraft;
+      document.getElementById('gherkinReviewTitle').innerText =
+        `Edita el Gherkin de ${selectedQaLibraryTestCase.key} antes de generar`;
+      document.getElementById('gherkinReview').hidden = false;
+      document.getElementById('gherkinReview').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      document.getElementById('approvedGherkin').focus({ preventScroll: true });
+    }
+
+    // Vuelve desde la revisión Gherkin al resumen del Test Case seleccionado.
+    function returnToTestCaseSelection() {
+      document.getElementById('gherkinReview').hidden = true;
+      document.getElementById('selectedQaLibraryTc').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    // Envía el Gherkin aprobado y muestra el progreso de creación del proyecto.
+    async function approveAndCreateAutomation() {
+      const projectName = document.getElementById('importName').value.trim();
+      const group = document.getElementById('importGroup').value.trim();
+      const gherkinContent = document.getElementById('approvedGherkin').value;
+      if (!selectedQaLibraryTestCase || !projectName || !gherkinContent.trim()) {
+        showToast('Selecciona un TC, indica el nombre del proyecto y revisa el Gherkin.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btnApproveGherkin');
+      const box = document.getElementById('importProgressBox');
+      const jobId = `imp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      btn.disabled = true;
+      if (box) box.style.display = 'flex';
+      setImportProgressUI(10, 'Validando el Test Case de Jira y el Gherkin aprobado...');
+
+      const pollTimer = setInterval(async () => {
+        try {
+          const stRes = await fetch(`/api/import-status/${encodeURIComponent(jobId)}`);
+          if (!stRes.ok) return;
+          const st = await stRes.json();
+          setImportProgressUI(st.percent, st.step);
+          if (st.done) clearInterval(pollTimer);
+        } catch (error) {
+          console.warn('No se pudo actualizar el progreso de creación:', error);
+        }
+      }, 800);
+
+      try {
+        const res = await fetch('/api/import-project/from-jira', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            projectName,
+            group,
+            sourceIssueKey: selectedQaLibraryTestCase.key,
+            gherkinContent,
+            jobId
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        clearInterval(pollTimer);
+
+        if (res.ok) {
+          setImportProgressUI(100, `Proyecto '${data.folder || projectName}' creado desde ${selectedQaLibraryTestCase.key}.`);
+          showToast('Gherkin aprobado y proyecto creado con éxito');
+          setTimeout(() => { closeImportPanel(); loadData(); }, 700);
+        } else {
+          btn.disabled = false;
+          setImportProgressUI(100, data.error || 'No se pudo crear el proyecto.');
+          showToast(data.error || 'No se pudo crear el proyecto.', 'error');
+        }
+      } catch (error) {
+        clearInterval(pollTimer);
+        btn.disabled = false;
+        setImportProgressUI(100, 'Error de red al crear la automatización.');
+        showToast(error.message || 'Error de red al crear la automatización.', 'error');
+      }
+    }
+
+    // Solicita confirmación y elimina el proyecto seleccionado.
+    async function deleteProject(name) {
+      const confirmed = await openConfirmModal({
+        title: '🗑️ Eliminar proyecto',
+        message: `¿Seguro que quieres eliminar el proyecto "${name}"?`,
+        detail: `Se eliminará la carpeta automations/${name} junto con sus capturas, configuración e historial.`,
+        confirmText: 'Sí, eliminar',
+        cancelText: 'Cancelar',
+        danger: true
+      });
+      if (!confirmed) return;
+
+      try {
+        const res = await fetch(`/api/automations/${encodeURIComponent(name)}/delete`, { method: 'POST' });
+        if (!res.ok) {
+          showToast('No se pudo eliminar el proyecto', 'error');
+          return;
+        }
+        selectedProjectsSet.delete(name);
+        showToast('Proyecto eliminado');
+        await loadData();
+        refreshVisibleHomeDashboard();
+      } catch (_) {
+        showToast('Error de conexión al eliminar', 'error');
+      }
+    }
+
+    // Inicia inmediatamente una automatización y refresca los paneles.
+    async function runNow(name) {
+      runningStartTimestamps[name] = Date.now();
+      await fetch(`/api/automations/${encodeURIComponent(name)}/run`, { method: 'POST' });
+      showToast(`Ejecutando ${name}...`);
+      await loadData();
+      refreshVisibleHomeDashboard();
+    }
+
+    // Guarda la frecuencia y activación del scheduler para el proyecto.
+    async function saveSchedule(name, idScope = '') {
+      const scopedIdPrefix = idScope ? `${idScope}-` : '';
+      const enabledInput = document.getElementById(`chk-${scopedIdPrefix}${name}`);
+      const cronSelect = document.getElementById(`sel-${scopedIdPrefix}${name}`);
+      if (!enabledInput || !cronSelect) {
+        showToast('No se pudo leer la programación del proyecto', 'error');
+        return;
+      }
+      const enabled = enabledInput.checked;
+      const cron = cronSelect.value;
+      const project = globalData.projects.find(p => p.name === name);
+      await fetch(`/api/automations/${encodeURIComponent(name)}/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled, cron, group: project ? project.group : 'General', envVars: project ? project.envVars : {} })
+      });
+      showToast('Programación guardada');
+      await loadData();
+      refreshVisibleHomeDashboard();
+    }
+
+    // Solicita confirmación y elimina las capturas guardadas del proyecto.
+    async function clearEvidences(name) {
+      const confirmed = await openConfirmModal({
+        title: '🧹 Limpiar evidencias',
+        message: `¿Borrar todas las capturas de "${name}"?`,
+        detail: `Se eliminarán las imágenes guardadas en las carpetas de evidencias del proyecto.`,
+        confirmText: 'Sí, borrar capturas',
+        cancelText: 'Cancelar',
+        danger: true
+      });
+      if (!confirmed) return;
+
+      try {
+        const res = await fetch(`/api/automations/${encodeURIComponent(name)}/clear-evidences`, { method: 'POST' });
+        if (!res.ok) {
+          showToast('No se pudieron limpiar las evidencias', 'error');
+          return;
+        }
+        showToast('Evidencias limpiadas');
+        await loadData();
+        refreshVisibleHomeDashboard();
+      } catch (_) {
+        showToast('Error de conexión al limpiar evidencias', 'error');
+      }
+    }
+
+    // Abre una galería con las evidencias disponibles del proyecto.
+    function openEvidences(name) {
+      const auto = globalData.projects.find(p => p.name === name);
+      const evidences = auto ? (auto.evidences || []) : [];
+      document.getElementById('modalTitle').innerText = `Evidencias: ${name}`;
+      document.getElementById('modalBody').innerHTML = evidences.length
+        ? `<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:14px;">${evidences.map((img, idx) => `
+            <div style="background:var(--bg); padding:8px; border-radius:10px; border:1px solid var(--border);">
+              <img src="/evidences/${name}/${encodeURIComponent(img)}" class="evidence-thumb" onclick="openLightbox('${escapeHtml(name)}', ${idx})" title="Clic para ampliar">
+              <div class="evidence-caption">${escapeHtml(img)}</div>
+            </div>
+          `).join('')}</div>`
+        : '<p style="color:var(--muted)">Sin evidencias.</p>';
+      document.getElementById('modal').classList.add('open');
+    }
+
+    // Determina si una línea del log contiene una señal habitual de error.
+    function isErrorLogLine(line) {
+      return /(error|assertionerror|failed|exception|timeout)/i.test(line);
+    }
+
+    // Muestra los logs del proyecto con errores resaltados y navegación rápida.
+    function openLogs(name) {
+      const auto = globalData.projects.find(p => p.name === name);
+      const logText = auto ? (auto.logs || '') : '';
+      const lines = logText.split('\n');
+      const errorCount = lines.filter(l => isErrorLogLine(l)).length;
+
+      const renderedLines = lines.map((line, i) => {
+        const errClass = isErrorLogLine(line) ? ' is-error' : '';
+        return `<div class="log-line${errClass}" id="log-line-${i}">${line === '' ? ' ' : escapeHtml(line)}</div>`;
+      }).join('');
+
+      document.getElementById('modalTitle').innerText = `Logs: ${name}`;
+      document.getElementById('modalBody').innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn-sec" onclick="scrollLogToBottom()">↓ Ir al final</button>
+              <button class="btn-sec" onclick="jumpToNextLogError()" style="border-color: rgba(244, 63, 94, 0.35); color: var(--fail);">⚠️ Siguiente error (${errorCount})</button>
+            </div>
+            <button class="btn-sec" onclick="copyLogsContent('${escapeHtml(name)}')">📋 Copiar</button>
+          </div>
+          <div id="logOutputViewer" class="log-viewer">${renderedLines}</div>
+        </div>
+      `;
+      document.getElementById('modal').classList.add('open');
+      setTimeout(scrollLogToBottom, 30);
+    }
+
+    // Desplaza el visor de logs hasta la salida más reciente.
+    function scrollLogToBottom() {
+      const viewer = document.getElementById('logOutputViewer');
+      if (viewer) viewer.scrollTop = viewer.scrollHeight;
+    }
+
+    let currentLogErrorCursor = -1;
+    // Avanza al siguiente error detectado en el visor de logs.
+    function jumpToNextLogError() {
+      const viewer = document.getElementById('logOutputViewer');
+      if (!viewer) return;
+      const errEls = [...viewer.querySelectorAll('.log-line.is-error')];
+      if (!errEls.length) {
+        showToast('No se detectaron líneas de error en el log');
+        return;
+      }
+      currentLogErrorCursor = (currentLogErrorCursor + 1) % errEls.length;
+      const target = errEls[currentLogErrorCursor];
+      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      showToast(`Error ${currentLogErrorCursor + 1} de ${errEls.length}`);
+    }
+
+    // Cierra la ventana modal y reinicia el índice de navegación de errores.
+    function closeModal() {
+      currentLogErrorCursor = -1;
+      document.getElementById('modal').classList.remove('open');
+    }
+
+    // Escapa caracteres HTML para mostrar texto dinámico sin interpretarlo como marcado.
+    function escapeHtml(text) {
+      return (text || '').replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#039;' }[m]));
+    }
+
+    loadData();
+    setInterval(loadData, 5000);
+    setInterval(updateLiveRunningCounters, 1000);
+  </script>
+  <script src="/jira-explorer.js"></script>
+  <script src="/test-plan-hub.js"></script>
+</body>
+</body>
+</html>

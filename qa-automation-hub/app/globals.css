@@ -1,0 +1,316 @@
+html,
+body {
+  min-height: 100%;
+  margin: 0;
+  background: #f6f8fb;
+}
+
+body {
+  color: #0f172a;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+}
+
+#legacy-dashboard {
+  min-height: 100vh;
+}
+
+.qa-auth-page {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(37, 99, 235, 0.08), transparent 34rem),
+    #f6f8fb;
+}
+
+.qa-auth-card {
+  display: flex;
+  width: min(100%, 440px);
+  flex-direction: column;
+  gap: 20px;
+  padding: 32px;
+  border: 1px solid #e8edf5;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 12px 40px rgba(15, 23, 42, 0.07);
+}
+
+.qa-auth-card h1,
+.qa-user-manager h2 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 1.5rem;
+  letter-spacing: -0.035em;
+}
+
+.qa-auth-eyebrow {
+  margin: 0 0 4px;
+  color: #2563eb;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.qa-auth-description,
+.qa-auth-footnote {
+  margin: 6px 0 0;
+  color: #64748b;
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+.qa-auth-form,
+.qa-user-create {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.qa-auth-form label,
+.qa-user-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #334155;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.qa-auth-form input,
+.qa-user-form-grid input,
+.qa-user-form-grid select,
+.qa-user-row-actions input,
+.qa-user-row-actions select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 1px solid #e8edf5;
+  border-radius: 10px;
+  background: #fff;
+  color: #1e293b;
+  font: inherit;
+  outline: none;
+}
+
+.qa-auth-form input:focus,
+.qa-user-form-grid input:focus,
+.qa-user-form-grid select:focus,
+.qa-user-row-actions input:focus,
+.qa-user-row-actions select:focus {
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.08);
+}
+
+.qa-auth-form button,
+.qa-user-create button {
+  min-height: 42px;
+  padding: 10px 16px;
+  border: 1px solid #2563eb;
+  border-radius: 10px;
+  background: #2563eb;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qa-auth-form button:disabled,
+.qa-user-create button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.qa-auth-error {
+  margin: 0;
+  color: #be123c;
+  font-size: 0.82rem;
+}
+
+.qa-account-controls {
+  display: contents;
+}
+
+.qa-account-name {
+  max-width: 170px;
+  overflow: hidden;
+  color: #475569;
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qa-account-error {
+  color: #be123c;
+  font-size: 0.75rem;
+}
+
+.qa-auth-overlay {
+  position: fixed;
+  z-index: 300;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(7px);
+}
+
+.qa-user-manager {
+  display: flex;
+  width: min(100%, 960px);
+  max-height: min(90vh, 900px);
+  flex-direction: column;
+  gap: 16px;
+  overflow: auto;
+  padding: 24px;
+  border: 1px solid #e8edf5;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.2);
+}
+
+.qa-user-manager-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.qa-icon-button {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #e8edf5;
+  border-radius: 10px;
+  background: #fff;
+  color: #475569;
+  font-size: 1.35rem;
+  cursor: pointer;
+}
+
+.qa-user-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qa-user-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid #e8edf5;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.qa-user-row.is-disabled {
+  background: #f8fafc;
+  opacity: 0.72;
+}
+
+.qa-user-row-main {
+  display: flex;
+  min-width: 130px;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.qa-user-row-main strong {
+  color: #1e293b;
+  font-size: 0.86rem;
+}
+
+.qa-user-row-main span {
+  color: #64748b;
+  font-size: 0.76rem;
+}
+
+.qa-user-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.qa-user-row-actions select {
+  width: 145px;
+}
+
+.qa-user-row-actions button {
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid #e8edf5;
+  border-radius: 9px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.qa-user-row-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.qa-user-row-actions .qa-user-password-reset {
+  width: 150px;
+  min-height: 38px;
+  padding: 7px 9px;
+  font-size: 0.76rem;
+}
+
+.qa-user-create {
+  padding: 18px;
+  border: 1px solid #e8edf5;
+  border-radius: 14px;
+  background: #f8fafc;
+}
+
+.qa-user-create h3 {
+  margin: 0 0 2px;
+  color: #1e293b;
+  font-size: 0.96rem;
+}
+
+.qa-user-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 760px) {
+  .qa-user-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .qa-user-row-actions {
+    flex-wrap: wrap;
+  }
+
+  .qa-user-row-actions select,
+  .qa-user-row-actions .qa-user-password-reset {
+    flex: 1 1 140px;
+  }
+}
+
+@media (max-width: 520px) {
+  .qa-auth-card,
+  .qa-user-manager {
+    padding: 20px;
+  }
+
+  .qa-user-form-grid {
+    grid-template-columns: 1fr;
+  }
+}

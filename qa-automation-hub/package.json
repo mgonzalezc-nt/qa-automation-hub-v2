@@ -1,0 +1,27 @@
+{
+  "name": "qa-force",
+  "version": "2.0.0",
+  "description": "QA Force - Orquestador de automatizaciones y Test Plans",
+  "scripts": {
+    "dev": "next dev -H 0.0.0.0",
+    "build": "next build",
+    "start": "next start -H 0.0.0.0",
+    "test": "node --test tests",
+    "db:setup": "node scripts/setup-database.js"
+  },
+  "dependencies": {
+    "@next/env": "^16.4.6",
+    "next": "^16.4.6",
+    "pdf-parse": "^2.4.5",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@stagewise/toolbar-react": "^0.6.2",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.0.2"
+  }
+}
