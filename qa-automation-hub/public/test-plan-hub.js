@@ -7,8 +7,11 @@
     editingPlan: null,
     selectedTcIndex: 0,
     activeTcDetailsCollapsed: false,
+    originDetailsCollapsed: false,
+    originLinksEditing: false,
     expandedModalTcSteps: [],
     tcSidebarCollapsed: false,
+    regenerationBusy: false,
     jiraCreds: null,
     pickerIssues: [],
     generationMetadata: null,
@@ -56,6 +59,39 @@
     return st === 'enviada' || st === 'confirmed' || Boolean(plan.jiraTestPlanKey || plan.jiraIssueKey);
   }
 
+  function hasTestPlanRegenerationContext(plan) {
+    const hasReferenceLink = (plan?.referenceLinks || []).some(link =>
+      String(link?.label || '').trim() && String(link?.url || '').trim()
+    );
+    return hasReferenceLink || (plan?.attachments || []).length > 0;
+  }
+
+  function refreshTestPlanRegenerationControls() {
+    const plan = tpState.editingPlan;
+    const actions = document.getElementById('tpRegenerationActions');
+    if (!plan || !actions) return;
+
+    const sent = isPlanSent(plan);
+    const hasContext = hasTestPlanRegenerationContext(plan);
+    const showActions = !sent && (hasContext || Boolean(plan.regenerationUndo));
+    actions.style.display = showActions ? 'flex' : 'none';
+
+    const regenerateButton = document.getElementById('btnRegenerateTpModal');
+    const undoButton = document.getElementById('btnUndoTpRegeneration');
+    if (regenerateButton) {
+      regenerateButton.style.display = !sent && hasContext ? 'inline-flex' : 'none';
+      regenerateButton.disabled = tpState.regenerationBusy;
+    }
+    if (undoButton) {
+      undoButton.style.display = !sent && Boolean(plan.regenerationUndo) ? 'inline-flex' : 'none';
+      undoButton.disabled = tpState.regenerationBusy;
+    }
+    const saveButton = document.getElementById('btnSaveTpModal');
+    const confirmButton = document.getElementById('btnConfirmTpModal');
+    if (saveButton) saveButton.disabled = tpState.regenerationBusy;
+    if (confirmButton) confirmButton.disabled = tpState.regenerationBusy;
+  }
+
   // Obtiene la clave Jira asociada a un Test Plan.
   function getPlanJiraKey(plan) {
     return plan?.jiraTestPlanKey || plan?.jiraIssueKey || '';
@@ -73,6 +109,31 @@
     el.style.height = `${Math.max(el.scrollHeight, 36)}px`;
   }
 
+  let stepTextareaResizeObserver;
+  function observeStepTextareaSizes(fieldsGrid) {
+    if (typeof ResizeObserver === 'undefined') return;
+    if (!stepTextareaResizeObserver) {
+      stepTextareaResizeObserver = new ResizeObserver((entries) => {
+        entries.forEach(({ target }) => {
+          const grid = target.closest('.tp-step-fields-grid');
+          if (!grid) return;
+
+          const textareas = Array.from(grid.querySelectorAll('textarea.tp-auto-ta'));
+          const height = target.getBoundingClientRect().height;
+          if (textareas.every((textarea) => Math.abs(textarea.getBoundingClientRect().height - height) < 1)) return;
+
+          textareas.forEach((textarea) => {
+            if (textarea !== target) textarea.style.height = `${height}px`;
+          });
+        });
+      });
+    }
+
+    fieldsGrid.querySelectorAll('textarea.tp-auto-ta').forEach((textarea) => {
+      stepTextareaResizeObserver.observe(textarea);
+    });
+  }
+
   // Ajusta los campos de texto de los pasos dentro de una cuadrícula.
   function resizeStepTextareas(fieldsGrid) {
     const textareas = Array.from(fieldsGrid?.querySelectorAll('textarea.tp-auto-ta') || []);
@@ -85,6 +146,7 @@
     textareas.forEach((textarea) => {
       textarea.style.height = `${maxHeight}px`;
     });
+    observeStepTextareaSizes(fieldsGrid);
   }
 
   // Recalcula la altura de todos los textareas del modal activo.
@@ -527,6 +589,32 @@
         overflow-y: auto;
         padding: 1px 3px 1px 1px;
       }
+      .home-card-picker-group {
+        min-width: 0;
+        padding: 10px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: color-mix(in srgb, var(--primary) 5%, var(--surface));
+      }
+      .home-card-picker-group[data-home-card-group="test-plans"] {
+        border-color: color-mix(in srgb, var(--pass) 24%, var(--border));
+        background: color-mix(in srgb, var(--pass) 5%, var(--surface));
+      }
+      .home-card-picker-group h3 {
+        margin: 0 0 8px;
+        color: var(--primary);
+        font-size: 0.72rem;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .home-card-picker-group[data-home-card-group="test-plans"] h3 {
+        color: var(--pass);
+      }
+      .home-card-picker-group-options {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 7px;
+      }
       .home-card-picker-option {
         display: flex;
         min-width: 0;
@@ -580,6 +668,37 @@
         grid-auto-rows: auto;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 12px;
+      }
+      .home-dashboard-groups {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .home-card-group {
+        min-width: 0;
+        padding: 12px;
+        border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--border));
+        border-radius: 16px;
+        background: color-mix(in srgb, var(--primary) 5%, var(--surface));
+      }
+      .home-card-group[data-home-card-group="test-plans"] {
+        border-color: color-mix(in srgb, var(--pass) 27%, var(--border));
+        background: color-mix(in srgb, var(--pass) 5%, var(--surface));
+      }
+      .home-card-group[hidden] { display: none; }
+      .home-card-group-heading {
+        margin: 0 2px 9px;
+      }
+      .home-card-group-heading h3 {
+        margin: 0;
+        color: var(--primary);
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.055em;
+        text-transform: uppercase;
+      }
+      .home-card-group[data-home-card-group="test-plans"] .home-card-group-heading h3 {
+        color: var(--pass);
       }
       .home-metric-card {
         --metric-accent: var(--primary);
@@ -1148,19 +1267,15 @@
         -webkit-line-clamp: 2;
       }
       .tp-active-tc-summary-hint {
+        display: grid;
+        width: 26px;
+        height: 26px;
         flex: 0 0 auto;
+        place-items: center;
         color: var(--muted);
-        font-size: 0.76rem;
-        white-space: nowrap;
       }
-      .tp-active-tc-summary-hint::after {
-        content: '⌄';
-        display: inline-block;
-        margin-left: 6px;
-        transition: transform 0.18s ease;
-      }
-      .tp-active-tc-details[open] .tp-active-tc-summary-hint::after {
-        transform: rotate(180deg);
+      .tp-active-tc-details[open] .tp-active-tc-summary-hint .tp-step-chevron {
+        transform: rotate(225deg);
       }
       .tp-active-tc-content {
         display: flex;
@@ -1259,12 +1374,6 @@
         grid-template-columns: minmax(0, 1fr);
         gap: 8px !important;
       }
-      .tp-generation-core {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 8px;
-      }
-      .tp-generation-core > div,
       .tp-generation-qas-grid > div,
       .tp-generation-context-grid > div {
         min-width: 0;
@@ -1283,8 +1392,9 @@
       .tp-generation-qas-grid > div {
         grid-column: span 2;
       }
-      .tp-generation-qas-grid .tp-generation-qas-meta-field {
-        grid-column: span 3;
+      .tp-generation-qas-grid .tp-generation-qas-full-field,
+      .tp-generation-user-context {
+        grid-column: 1 / -1;
       }
       .tp-generation-qas-grid #tpQasGenerationStatus {
         grid-column: 1 / -1;
@@ -1292,7 +1402,7 @@
       }
       .tp-generation-context-grid {
         display: grid;
-        grid-template-columns: 1.2fr 1fr 1fr;
+        grid-template-columns: minmax(0, 1fr);
         gap: 10px;
         align-items: start;
       }
@@ -1314,23 +1424,13 @@
           max-height: calc(100vh - 16px);
           padding: 12px;
         }
-        .tp-generation-core,
-        .tp-generation-context-grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-        .tp-generation-core > div:last-child,
-        .tp-generation-context-grid > div:first-child {
-          grid-column: 1 / -1;
-        }
         .tp-generation-qas-grid {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
-        .tp-generation-qas-grid > div,
-        .tp-generation-qas-grid .tp-generation-qas-meta-field {
+        .tp-generation-qas-grid > div {
           grid-column: span 1;
         }
-        .tp-generation-qas-grid > div:nth-child(3),
-        .tp-generation-qas-grid #tpQasGenerationStatus {
+        .tp-generation-qas-grid .tp-generation-qas-full-field {
           grid-column: 1 / -1;
         }
       }
@@ -1351,7 +1451,6 @@
         .tp-generation-context-section {
           padding: 6px 8px !important;
         }
-        .tp-generation-core,
         .tp-generation-qas-grid,
         .tp-generation-context-grid {
           gap: 6px;
@@ -1472,6 +1571,9 @@
         border-radius: 9px;
         padding: 3px 7px;
       }
+      .tp-step-box-expanded {
+        grid-template-columns: 25px minmax(0, 1fr);
+      }
       .tp-step-number {
         grid-column: 1;
         grid-row: 1;
@@ -1527,11 +1629,20 @@
       .tp-step-icon-btn {
         display: grid;
         place-items: center;
-        width: 26px;
-        height: 26px;
-        min-height: 26px !important;
+        width: 24px;
+        height: 24px;
+        min-height: 24px !important;
         padding: 0;
         border-radius: 8px;
+      }
+      .tp-step-box-expanded .tp-step-actions {
+        grid-column: 2;
+        grid-row: 2;
+        flex-direction: row;
+        align-self: center;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 3px;
       }
       .tp-step-toggle {
         border: 1px solid var(--border);
@@ -1556,9 +1667,24 @@
       .tp-step-details:not([open]) + .tp-step-actions .tp-step-delete {
         display: none;
       }
-      .tp-step-delete svg {
+      .tp-step-details:not([open]) + .tp-step-actions .tp-step-insert,
+      .tp-step-details:not([open]) + .tp-step-actions .tp-step-duplicate,
+      .tp-step-details:not([open]) + .tp-step-actions .tp-step-move {
+        display: none;
+      }
+      .tp-step-icon-btn svg {
         width: 14px;
         height: 14px;
+      }
+      .tp-step-move:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+      }
+      .tp-step-insert {
+        color: var(--primary);
+        font-size: 1.1rem;
+        font-weight: 700;
+        line-height: 1;
       }
       .tp-step-fields-grid {
         padding: 5px 0 3px;
@@ -1800,10 +1926,119 @@
         border-radius: 12px;
         background: color-mix(in srgb, var(--surface) 92%, var(--primary));
       }
-      .tp-origin-grid {
+      .tp-origin-summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        cursor: pointer;
+        list-style: none;
+        user-select: none;
+      }
+      .tp-origin-summary::-webkit-details-marker { display: none; }
+      .tp-origin-summary:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 3px;
+        border-radius: 4px;
+      }
+      .tp-origin-summary-copy {
+        display: flex;
+        flex-direction: column;
+      }
+      .tp-origin-summary-chevron {
+        width: 9px;
+        height: 9px;
+        flex: 0 0 auto;
+        border-right: 2px solid var(--muted);
+        border-bottom: 2px solid var(--muted);
+        transform: rotate(45deg);
+        transition: transform 160ms ease;
+      }
+      .tp-origin-section[open] > .tp-origin-summary {
+        margin-bottom: 12px;
+      }
+      .tp-origin-section[open] > .tp-origin-summary .tp-origin-summary-chevron {
+        transform: rotate(225deg);
+      }
+      .tp-origin-links-bar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        width: fit-content;
+        max-width: 100%;
+        padding: 6px 8px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: rgba(148, 163, 184, 0.06);
+      }
+      .tp-origin-links-bar .tp-origin-link-card {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 34px;
+        padding: 4px 10px 4px 5px;
+        margin-top: 0;
+        font-size: 0.75rem;
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        border-radius: 9px;
+        background: var(--surface, rgba(15, 23, 42, 0.55));
+        color: var(--text) !important;
+        text-decoration: none;
+        transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+      }
+      .tp-origin-links-bar .tp-origin-link-card:hover {
+        border-color: var(--primary);
+        transform: translateY(-1px);
+        box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+      }
+      .tp-origin-link-badge {
+        display: inline-grid;
+        width: 25px;
+        height: 25px;
+        place-items: center;
+        border-radius: 7px;
+        background: rgba(59, 130, 246, 0.12);
+        color: var(--primary);
+        font-size: 0.64rem;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+      .tp-origin-links-bar .tp-origin-link-card-qas .tp-origin-link-badge {
+        background: rgba(16, 185, 129, 0.12);
+        color: #10b981;
+      }
+      .tp-origin-link-key {
+        color: var(--text);
+        font-size: 0.75rem;
+        font-weight: 650;
+      }
+      .tp-origin-link-external {
+        width: 12px;
+        height: 12px;
+        color: var(--muted);
+      }
+      .tp-origin-link-edit-toggle {
+        display: inline-grid;
+        width: 34px;
+        height: 34px;
+        flex: 0 0 34px;
+        place-items: center;
+        padding: 0;
+        border-radius: 9px;
+      }
+      .tp-origin-link-edit-toggle svg {
+        width: 15px;
+        height: 15px;
+      }
+      .tp-origin-link-edit-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 12px;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      .tp-origin-link-edit-grid[hidden] {
+        display: none;
       }
       .tp-origin-link-row {
         display: grid;
@@ -1836,17 +2071,8 @@
         font-size: 0.76rem;
         overflow-wrap: anywhere;
       }
-      .tp-origin-option {
-        display: flex;
-        align-items: flex-start;
-        gap: 8px;
-        color: var(--text);
-        font-size: 0.8rem;
-        font-weight: 600;
-      }
-      .tp-origin-option input {
-        margin: 2px 0 0;
-        accent-color: var(--primary);
+      .tp-origin-link-preview[hidden] {
+        display: none;
       }
       .tp-generation-reference-row {
         display: grid;
@@ -1856,7 +2082,7 @@
         margin-top: 8px;
       }
       @media (max-width: 760px) {
-        .tp-origin-grid { grid-template-columns: 1fr; }
+        .tp-origin-link-edit-grid { grid-template-columns: 1fr; }
         .tp-origin-link-row { grid-template-columns: 1fr; }
         .tp-generation-reference-row { grid-template-columns: 1fr; }
         .tp-origin-attachment-row { align-items: flex-start; }
@@ -1904,6 +2130,41 @@
         .home-dashboard-grid {
           grid-template-columns: repeat(3, minmax(0, 1fr));
         }
+      }
+      @media (min-width: 1101px) and (max-height: 1200px) {
+        .home-dashboard { gap: 4px; }
+        .home-dashboard-title h2 { font-size: 1.15rem; }
+        .home-dashboard-title p { display: none; }
+        .home-dashboard-groups { gap: 6px; }
+        .home-card-group { padding: 6px 8px; border-radius: 12px; }
+        .home-card-group-heading { margin-bottom: 4px; }
+        .home-dashboard-grid { gap: 6px; }
+        .home-metric-card {
+          min-height: 112px;
+          gap: 6px;
+          padding: 8px 10px;
+          border-radius: 12px;
+        }
+        .home-metric-icon { width: 30px; height: 30px; flex-basis: 30px; border-radius: 8px; }
+        .home-metric-heading { gap: 6px; }
+        .home-metric-heading h3 { font-size: 0.8rem; }
+        .home-metric-heading p { font-size: 0.64rem; }
+        .home-metric-value { font-size: clamp(1.55rem, 2vw, 1.9rem); }
+        .home-automation-main .home-metric-value { font-size: 1.9rem; }
+        .home-status-grid { gap: 4px; }
+        .home-status-stat { gap: 3px; padding: 4px 6px; font-size: 0.66rem; }
+        .home-status-stat strong { font-size: 0.74rem; }
+        .home-card-stats { gap: 4px 8px; font-size: 0.68rem; }
+        .home-rate-ring { width: 68px; height: 68px; flex-basis: 68px; }
+        .home-rate-ring span { width: 54px; height: 54px; font-size: 0.82rem; }
+        .home-rate-content { gap: 8px; }
+        .home-rate-caption { gap: 3px; font-size: 0.68rem; }
+        .home-rate-footer { gap: 5px; }
+        .home-project-list { gap: 2px; }
+        .home-project-row { gap: 4px; padding: 2px 0; }
+        .home-project-name { font-size: 0.7rem; }
+        .home-project-last-run { font-size: 0.6rem; }
+        .home-project-status { padding: 1px 4px; font-size: 0.6rem; }
       }
     `;
     document.head.appendChild(style);
@@ -2049,9 +2310,22 @@
     container.innerHTML = '<div class="home-dashboard-empty">Cargando resumen del proyecto...</div>';
 
     try {
-      const [automationsResponse, testPlansResponse] = await Promise.all([
+      const dashboardPreferencesPromise = fetch('/api/dashboard-preferences')
+        .then(async response => {
+          if (!response.ok) throw new Error(`Error HTTP ${response.status} cargando preferencias`);
+          const data = await response.json();
+          if (data.ok !== true) throw new Error(data.error || 'No se pudieron cargar las preferencias');
+          return data.preferences;
+        })
+        .catch(error => {
+          console.error('[QA-FORGE] No se pudieron cargar las preferencias del dashboard:', error);
+          notify('No se pudieron cargar las preferencias guardadas. Se mostrará la configuración disponible localmente.', 'error');
+          return undefined;
+        });
+      const [automationsResponse, testPlansResponse, dashboardPreferences] = await Promise.all([
         fetch('/api/automations'),
-        fetch('/api/test-plans')
+        fetch('/api/test-plans'),
+        dashboardPreferencesPromise
       ]);
       if (!automationsResponse.ok) throw new Error(`Error HTTP ${automationsResponse.status} cargando automatizaciones`);
       if (!testPlansResponse.ok) throw new Error(`Error HTTP ${testPlansResponse.status} cargando Test Plans`);
@@ -2064,7 +2338,7 @@
 
       tpState.plans = Array.isArray(testPlansData.plans) ? testPlansData.plans : [];
       tpState.stats = testPlansData.stats || tpState.stats;
-      if (tpState.activeView === 'home') renderHomeDashboard(automationsData, testPlansData);
+      if (tpState.activeView === 'home') renderHomeDashboard(automationsData, testPlansData, dashboardPreferences);
     } catch (err) {
       if (tpState.activeView === 'home') {
         container.innerHTML = `
@@ -2080,69 +2354,95 @@
   window.loadHomeDashboard = loadHomeDashboard;
 
   // Dibuja los indicadores y resúmenes de automatizaciones y Test Plans.
-  function renderHomeDashboard(automationsData, testPlansData) {
+  function renderHomeDashboard(automationsData, testPlansData, dashboardPreferences) {
     const container = ensureHomeContainerDom();
     const homeCardOptions = [
-      { id: 'automation', label: 'Automatizaciones', detail: 'Estado general y distribución.' },
-      { id: 'passRate', label: 'Tasa de éxito', detail: 'Resultados correctos y fallidos.' },
-      { id: 'plans', label: 'Test Plans', detail: 'Planes enviados y borradores.' },
-      { id: 'cases', label: 'Test Cases', detail: 'Casos enviados y en borrador.' },
-      { id: 'evidence', label: 'Evidencias', detail: 'Archivos y cobertura de proyectos.' },
-      { id: 'learning', label: 'Aprendizaje Copilot', detail: 'Ejemplos reutilizables guardados.' },
-      { id: 'activity', label: 'Actividad reciente', detail: 'Automatizaciones prioritarias.' },
-      { id: 'running', label: 'En ejecución', detail: 'Proyectos que están ejecutándose.' },
-      { id: 'failed', label: 'Automatizaciones fallidas', detail: 'Proyectos con resultado fallido.' },
-      { id: 'idle', label: 'Pendientes', detail: 'Proyectos que aún no se han ejecutado.' },
-      { id: 'drafts', label: 'Borradores', detail: 'Test Plans y casos sin enviar.' },
-      { id: 'groups', label: 'Grupos', detail: 'Grupos de automatizaciones disponibles.' }
+      { id: 'automation', group: 'automations', label: 'Automatizaciones', detail: 'Estado general y distribución.' },
+      { id: 'passRate', group: 'automations', label: 'Tasa de éxito', detail: 'Resultados correctos y fallidos.' },
+      { id: 'plans', group: 'test-plans', label: 'Test Plans', detail: 'Planes enviados y borradores.' },
+      { id: 'cases', group: 'test-plans', label: 'Test Cases', detail: 'Casos enviados y en borrador.' },
+      { id: 'evidence', group: 'automations', label: 'Evidencias', detail: 'Archivos y cobertura de proyectos.' },
+      { id: 'learning', group: 'test-plans', label: 'Aprendizaje Copilot', detail: 'Ejemplos reutilizables guardados.' },
+      { id: 'activity', group: 'automations', label: 'Actividad reciente', detail: 'Automatizaciones prioritarias.' },
+      { id: 'running', group: 'automations', label: 'En ejecución', detail: 'Proyectos que están ejecutándose.' },
+      { id: 'failed', group: 'automations', label: 'Automatizaciones fallidas', detail: 'Proyectos con resultado fallido.' },
+      { id: 'idle', group: 'automations', label: 'Pendientes', detail: 'Proyectos que aún no se han ejecutado.' },
+      { id: 'drafts', group: 'test-plans', label: 'Borradores', detail: 'Test Plans y casos sin enviar.' },
+      { id: 'groups', group: 'automations', label: 'Grupos', detail: 'Grupos de automatizaciones disponibles.' }
+    ];
+    const homeCardGroups = [
+      {
+        id: 'automations',
+        label: 'Automatizaciones'
+      },
+      {
+        id: 'test-plans',
+        label: 'Test Plans'
+      }
     ];
     const defaultHomeCardIds = ['automation', 'passRate', 'plans', 'cases', 'evidence', 'learning', 'activity'];
     const homeCardIdSet = new Set(homeCardOptions.map(option => option.id));
-    let homeCardStorageKey = '';
+    let legacyHomeCardStorageKey = '';
+    let migrateLegacyPreferences = false;
     let selectedHomeCardIds = [...defaultHomeCardIds];
     let selectedHomeCardOrder = homeCardOptions.map(option => option.id);
-    try {
-      const userIdentity = window.__qaDashboardUserId ||
-        document.getElementById('legacy-dashboard')?.getAttribute('data-dashboard-user-id') ||
-        document.querySelector('.qa-account-name')?.getAttribute('title');
-      if (!userIdentity) throw new Error('No se encontró la identidad de la cuenta autenticada.');
-      let identityHash = 2166136261;
-      for (const character of String(userIdentity).trim().toLowerCase()) {
-        identityHash = Math.imul(identityHash ^ character.charCodeAt(0), 16777619);
-      }
-      homeCardStorageKey = `qa-forge:home-dashboard:${(identityHash >>> 0).toString(36)}`;
-      const storedSelection = localStorage.getItem(homeCardStorageKey);
-      if (storedSelection !== null) {
-        const parsedSelection = JSON.parse(storedSelection);
-        if (!Array.isArray(parsedSelection)) throw new Error('El formato guardado de tarjetas no es válido.');
-        const validSelection = [...new Set(parsedSelection.filter(id => typeof id === 'string' && homeCardIdSet.has(id)))];
-        if (!validSelection.length) throw new Error('La selección guardada no contiene tarjetas disponibles.');
-        selectedHomeCardIds = validSelection;
-      }
+    if (dashboardPreferences && Array.isArray(dashboardPreferences.visibleCardIds) && Array.isArray(dashboardPreferences.cardOrder)) {
+      const storedSelection = [...new Set(dashboardPreferences.visibleCardIds.filter(id => homeCardIdSet.has(id)))];
+      if (storedSelection.length) selectedHomeCardIds = storedSelection;
+      const storedOrder = [...new Set(dashboardPreferences.cardOrder.filter(id => homeCardIdSet.has(id)))];
+      selectedHomeCardOrder = [
+        ...storedOrder,
+        ...homeCardOptions.map(option => option.id).filter(id => !storedOrder.includes(id))
+      ];
+    } else {
       try {
-        const storedOrder = localStorage.getItem(`${homeCardStorageKey}:order`);
-        if (storedOrder !== null) {
-          const parsedOrder = JSON.parse(storedOrder);
-          if (!Array.isArray(parsedOrder)) throw new Error('El formato guardado del orden no es válido.');
-          const validOrder = [...new Set(parsedOrder.filter(id => typeof id === 'string' && homeCardIdSet.has(id)))];
-          selectedHomeCardOrder = [
-            ...validOrder,
-            ...homeCardOptions.map(option => option.id).filter(id => !validOrder.includes(id))
-          ];
+        const userIdentity = window.__qaDashboardUserId ||
+          document.getElementById('legacy-dashboard')?.getAttribute('data-dashboard-user-id') ||
+          document.querySelector('.qa-account-name')?.getAttribute('title');
+        if (userIdentity) {
+          let identityHash = 2166136261;
+          for (const character of String(userIdentity).trim().toLowerCase()) {
+            identityHash = Math.imul(identityHash ^ character.charCodeAt(0), 16777619);
+          }
+          legacyHomeCardStorageKey = `qa-forge:home-dashboard:${(identityHash >>> 0).toString(36)}`;
+          const storedSelection = localStorage.getItem(legacyHomeCardStorageKey);
+          const storedOrder = localStorage.getItem(`${legacyHomeCardStorageKey}:order`);
+          if (storedSelection !== null) {
+            const parsedSelection = JSON.parse(storedSelection);
+            if (!Array.isArray(parsedSelection)) throw new Error('El formato guardado de tarjetas no es válido.');
+            const validSelection = [...new Set(parsedSelection.filter(id => typeof id === 'string' && homeCardIdSet.has(id)))];
+            if (!validSelection.length) throw new Error('La selección guardada no contiene tarjetas disponibles.');
+            selectedHomeCardIds = validSelection;
+          }
+          if (storedOrder !== null) {
+            const parsedOrder = JSON.parse(storedOrder);
+            if (!Array.isArray(parsedOrder)) throw new Error('El formato guardado del orden no es válido.');
+            const validOrder = [...new Set(parsedOrder.filter(id => typeof id === 'string' && homeCardIdSet.has(id)))];
+            selectedHomeCardOrder = [
+              ...validOrder,
+              ...homeCardOptions.map(option => option.id).filter(id => !validOrder.includes(id))
+            ];
+          }
+          migrateLegacyPreferences = dashboardPreferences === null &&
+            (storedSelection !== null || storedOrder !== null);
         }
       } catch (error) {
-        console.error('[QA-FORGE] No se pudo cargar el orden de las tarjetas:', error);
-        notify('No se pudo cargar el orden guardado de las tarjetas.', 'error');
+        console.error('[QA-FORGE] No se pudieron leer las preferencias locales antiguas:', error);
+        notify('No se pudieron leer las preferencias locales anteriores.', 'error');
       }
-    } catch (error) {
-      console.error('[QA-FORGE] No se pudieron cargar las preferencias del dashboard:', error);
-      notify('No se pudieron cargar las tarjetas guardadas. Se mostrará la selección predeterminada.', 'error');
     }
-    const homeCardPickerOptionsHtml = homeCardOptions.map(option => `
-      <label class="home-card-picker-option">
-        <input type="checkbox" value="${option.id}">
-        <span><strong>${option.label}</strong><small>${option.detail}</small></span>
-      </label>
+    const homeCardPickerOptionsHtml = homeCardGroups.map(group => `
+      <section class="home-card-picker-group" data-home-card-group="${group.id}" aria-labelledby="homeCardPickerGroup-${group.id}">
+        <h3 id="homeCardPickerGroup-${group.id}">${group.label}</h3>
+        <div class="home-card-picker-group-options">
+          ${homeCardOptions.filter(option => option.group === group.id).map(option => `
+            <label class="home-card-picker-option">
+              <input type="checkbox" value="${option.id}">
+              <span><strong>${option.label}</strong><small>${option.detail}</small></span>
+            </label>
+          `).join('')}
+        </div>
+      </section>
     `).join('');
     const projects = Array.isArray(automationsData.projects) ? automationsData.projects : [];
     const automationKpis = automationsData.kpis || {};
@@ -2245,13 +2545,21 @@
           `;
         }).join('')
       : '<p class="home-metric-caption">Aún no hay proyectos de automatización.</p>';
+    const homeDashboardGroupsHtml = homeCardGroups.map(group => `
+      <section class="home-card-group" data-home-card-group="${group.id}" aria-labelledby="homeDashboardGroup-${group.id}">
+        <div class="home-card-group-heading">
+          <h3 id="homeDashboardGroup-${group.id}">${group.label}</h3>
+        </div>
+        <div class="home-dashboard-grid" data-home-card-grid="${group.id}"></div>
+      </section>
+    `).join('');
 
     container.innerHTML = `
       <div class="home-dashboard">
         <div class="home-dashboard-top">
           <div class="home-dashboard-title">
             <h2>Resumen de QA</h2>
-            <p>Estado de automatizaciones, Test Plans y actividad reciente.</p>
+            <p>Indicadores organizados por área de automatización y Test Plans.</p>
           </div>
           <div class="home-dashboard-actions" aria-label="Accesos rápidos">
             <button type="button" class="btn-sec home-customize-button" id="homeCustomizeCardsButton" aria-label="Personalizar tarjetas del inicio" title="Personalizar inicio" aria-expanded="false" aria-controls="homeCardPicker">
@@ -2267,19 +2575,20 @@
 
         <div class="home-card-picker" id="homeCardPicker" role="dialog" aria-label="Personalizar tarjetas del inicio" hidden>
           <div class="home-card-picker-heading">
-            <div><strong>Tarjetas del inicio</strong><p>Elige qué mostrar. Arrastra para ordenar o usa Alt + flechas.</p></div>
+            <div><strong>Tarjetas del inicio</strong><p>Elige qué mostrar. Ordena las tarjetas dentro de su grupo desde el dashboard.</p></div>
             <button type="button" class="home-card-picker-close" id="homeCardPickerClose" aria-label="Cerrar personalización">×</button>
           </div>
           <div class="home-card-picker-options">${homeCardPickerOptionsHtml}</div>
           <div class="home-card-picker-footer">
             <button type="button" class="btn-sec" id="homeCardPickerReset">Restablecer</button>
-            <span>Preferencias guardadas para esta cuenta y navegador</span>
+            <span>Preferencias guardadas para tu cuenta</span>
           </div>
         </div>
 
         <div class="home-dashboard-sr-only" id="homeDashboardDragStatus" aria-live="polite" aria-atomic="true"></div>
 
-        <div class="home-dashboard-grid">
+        <div class="home-dashboard-groups">${homeDashboardGroupsHtml}</div>
+        <div class="home-dashboard-card-source" hidden>
           <article class="home-metric-card home-metric-automation" data-home-card="automation" aria-labelledby="homeAutomationKpiTitle">
             <div class="home-metric-heading">
               <span class="home-metric-icon" aria-hidden="true">A</span>
@@ -2440,49 +2749,82 @@
       </div>
     `;
 
+    const cardSource = container.querySelector('.home-dashboard-card-source');
+    const cardGrids = [...container.querySelectorAll('[data-home-card-grid]')];
+    const cardGridByGroup = new Map(cardGrids.map(grid => [grid.getAttribute('data-home-card-grid'), grid]));
+    const cardOptionById = new Map(homeCardOptions.map(option => [option.id, option]));
+    [...cardSource.querySelectorAll('[data-home-card]')].forEach(card => {
+      const option = cardOptionById.get(card.getAttribute('data-home-card'));
+      const targetGrid = option ? cardGridByGroup.get(option.group) : null;
+      if (targetGrid) targetGrid.appendChild(card);
+    });
+    cardSource.remove();
+
     const applyHomeCardSelection = cardIds => {
       const selectedIds = new Set(cardIds);
       container.querySelectorAll('[data-home-card]').forEach(card => {
         card.hidden = !selectedIds.has(card.getAttribute('data-home-card'));
       });
+      container.querySelectorAll('.home-card-group').forEach(group => {
+        group.hidden = !group.querySelector('[data-home-card]:not([hidden])');
+      });
       container.querySelectorAll('.home-card-picker-option input').forEach(input => {
         input.checked = selectedIds.has(input.value);
       });
     };
-    const grid = container.querySelector('.home-dashboard-grid');
     const dragStatus = container.querySelector('#homeDashboardDragStatus');
     const applyHomeCardOrder = order => {
       const cardsById = new Map(
-        [...grid.querySelectorAll('[data-home-card]')].map(card => [card.getAttribute('data-home-card'), card])
+        [...container.querySelectorAll('[data-home-card]')].map(card => [card.getAttribute('data-home-card'), card])
       );
-      order.forEach(id => {
-        const card = cardsById.get(id);
-        if (card) grid.appendChild(card);
+      cardGrids.forEach(grid => {
+        order.forEach(id => {
+          const card = cardsById.get(id);
+          if (card && card.parentElement === grid) grid.appendChild(card);
+        });
       });
     };
-    const saveHomeCardOrder = order => {
-      try {
-        if (!homeCardStorageKey) throw new Error('No se puede asociar el orden a una cuenta.');
-        localStorage.setItem(`${homeCardStorageKey}:order`, JSON.stringify(order));
+    let preferenceSaveQueue = Promise.resolve(true);
+    const saveHomeCardPreferences = () => {
+      const preferences = {
+        visibleCardIds: [...selectedHomeCardIds],
+        cardOrder: [...selectedHomeCardOrder]
+      };
+      preferenceSaveQueue = preferenceSaveQueue.then(async () => {
+        const response = await fetch('/api/dashboard-preferences', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(preferences)
+        });
+        const result = await response.json();
+        if (!response.ok || result.ok !== true) {
+          throw new Error(result.error || `Error HTTP ${response.status} guardando preferencias`);
+        }
         return true;
-      } catch (error) {
-        console.error('[QA-FORGE] No se pudo guardar el orden de las tarjetas:', error);
-        notify('No se pudo guardar el nuevo orden. Revisa el almacenamiento del navegador.', 'error');
+      }).catch(error => {
+        console.error('[QA-FORGE] No se pudieron guardar las preferencias del dashboard:', error);
+        notify('No se pudieron guardar tus cambios del dashboard en la base de datos.', 'error');
         return false;
-      }
+      });
+      return preferenceSaveQueue;
     };
     const persistHomeCardOrder = () => {
-      selectedHomeCardOrder = [...grid.querySelectorAll('[data-home-card]')]
-        .map(card => card.getAttribute('data-home-card'));
-      return saveHomeCardOrder(selectedHomeCardOrder);
+      selectedHomeCardOrder = cardGrids.flatMap(grid =>
+        [...grid.querySelectorAll('[data-home-card]')].map(card => card.getAttribute('data-home-card'))
+      );
+      return saveHomeCardPreferences();
     };
     const announceCardPosition = card => {
+      const grid = card.closest('.home-dashboard-grid');
       const visibleCards = [...grid.querySelectorAll('[data-home-card]:not([hidden])')];
       const position = visibleCards.indexOf(card) + 1;
       const title = card.querySelector('.home-metric-heading h3')?.textContent?.trim() || 'Tarjeta';
-      dragStatus.textContent = `${title}: posición ${position} de ${visibleCards.length}.`;
+      const group = card.closest('.home-card-group')?.querySelector('.home-card-group-heading h3')?.textContent?.trim();
+      dragStatus.textContent = `${title}: posición ${position} de ${visibleCards.length}${group ? ` en ${group}` : ''}.`;
     };
     const moveHomeCardByKeyboard = (card, direction) => {
+      const grid = card.closest('.home-dashboard-grid');
+      if (!grid) return;
       const visibleCards = [...grid.querySelectorAll('[data-home-card]:not([hidden])')];
       const neighbor = visibleCards[visibleCards.indexOf(card) + direction];
       if (!neighbor) {
@@ -2494,17 +2836,6 @@
       persistHomeCardOrder();
       announceCardPosition(card);
     };
-    const saveHomeCardSelection = cardIds => {
-      try {
-        if (!homeCardStorageKey) throw new Error('No se puede asociar la preferencia a una cuenta.');
-        localStorage.setItem(homeCardStorageKey, JSON.stringify(cardIds));
-        return true;
-      } catch (error) {
-        console.error('[QA-FORGE] No se pudieron guardar las preferencias del dashboard:', error);
-        notify('No se pudieron guardar tus cambios de tarjetas. Revisa la configuración de almacenamiento del navegador.', 'error');
-        return false;
-      }
-    };
     const picker = container.querySelector('#homeCardPicker');
     const customizeButton = container.querySelector('#homeCustomizeCardsButton');
     const closePickerButton = container.querySelector('#homeCardPickerClose');
@@ -2515,11 +2846,15 @@
       customizeButton.focus();
     };
 
+    if (migrateLegacyPreferences) {
+      void saveHomeCardPreferences();
+    }
+
     applyHomeCardOrder(selectedHomeCardOrder);
     applyHomeCardSelection(selectedHomeCardIds);
     let draggedHomeCard = null;
     let suppressCardNavigationUntil = 0;
-    [...grid.querySelectorAll('[data-home-card]')].forEach(card => {
+    [...container.querySelectorAll('[data-home-card]')].forEach(card => {
       const handle = document.createElement('button');
       const title = card.querySelector('.home-metric-heading h3')?.textContent?.trim() || 'tarjeta';
       handle.type = 'button';
@@ -2555,11 +2890,12 @@
       });
       handle.addEventListener('dragend', () => {
         card.classList.remove('is-dragging');
-        grid.querySelectorAll('.is-drop-target').forEach(target => target.classList.remove('is-drop-target'));
+        container.querySelectorAll('.is-drop-target').forEach(target => target.classList.remove('is-drop-target'));
         draggedHomeCard = null;
       });
       card.addEventListener('dragover', event => {
         if (!draggedHomeCard || draggedHomeCard === card) return;
+        if (draggedHomeCard.closest('.home-dashboard-grid') !== card.closest('.home-dashboard-grid')) return;
         event.preventDefault();
         if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
         card.classList.add('is-drop-target');
@@ -2571,6 +2907,8 @@
       });
       card.addEventListener('drop', event => {
         if (!draggedHomeCard || draggedHomeCard === card) return;
+        const grid = card.closest('.home-dashboard-grid');
+        if (!grid || draggedHomeCard.closest('.home-dashboard-grid') !== grid) return;
         event.preventDefault();
         const rect = card.getBoundingClientRect();
         const offsetX = event.clientX - rect.left;
@@ -2648,7 +2986,7 @@
         notify(`No se pudieron abrir los datos de esta tarjeta: ${error.message}`, 'error');
       }
     };
-    [...grid.querySelectorAll('[data-home-card]')].forEach(card => {
+    [...container.querySelectorAll('[data-home-card]')].forEach(card => {
       const cardId = card.getAttribute('data-home-card');
       const title = card.querySelector('.home-metric-heading h3')?.textContent?.trim() || 'tarjeta';
       card.classList.add('is-navigable');
@@ -2685,7 +3023,7 @@
         }
         selectedHomeCardIds = nextSelection;
         applyHomeCardSelection(selectedHomeCardIds);
-        saveHomeCardSelection(selectedHomeCardIds);
+        void saveHomeCardPreferences();
       });
     });
     resetPickerButton.addEventListener('click', () => {
@@ -2693,11 +3031,9 @@
       selectedHomeCardOrder = homeCardOptions.map(option => option.id);
       applyHomeCardOrder(selectedHomeCardOrder);
       applyHomeCardSelection(selectedHomeCardIds);
-      const selectionSaved = saveHomeCardSelection(selectedHomeCardIds);
-      const orderSaved = saveHomeCardOrder(selectedHomeCardOrder);
-      if (selectionSaved && orderSaved) {
-        notify('Se han restablecido las tarjetas del inicio.');
-      }
+      void saveHomeCardPreferences().then(saved => {
+        if (saved) notify('Se han restablecido las tarjetas del inicio.');
+      });
     });
   }
 
@@ -2979,79 +3315,58 @@
     generationLog('open:start', { path: window.location.pathname });
     tpState.pickerIssues = [];
     tpState.generationMetadata = {
-      includeSourcePbi: true,
-      includeSourceQas: false,
-      sourcePbiUrl: '',
-      sourceQasUrl: '',
-      sourcePbiUrlEdited: false,
-      originPbiKeyEdited: false,
-      qasOptions: { components: [], versions: [], epics: [], users: [] },
+      qasOptions: { components: [], epics: [], users: [] },
       qasIssues: [],
       qasIssueRequestId: 0,
+      relatedPbiRequestId: 0,
       additionalSources: []
     };
 
     const modalOpened = openGenericModal('Generar Test Plan desde PBI de Jira', `
       <div class="tp-generation-form">
-        <div class="tp-generation-core">
-          <div>
-            <label style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Proyecto Jira</label>
-            <select id="tpComboProject" class="tp-select" onchange="window.onTpProjectOrTypeChange()">
-              <option value="ALL">QAT + QAS (Por defecto)</option>
-            </select>
-          </div>
-          <div>
-            <label style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Tipo de tarea</label>
-            <select id="tpComboIssueType" class="tp-select" onchange="window.onTpProjectOrTypeChange()">
-              <option value="ALL">Todos los tipos</option>
-            </select>
-          </div>
-          <div>
-            <label for="tpComboIssue" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Tarea / PBI (fuente del TP y los TC)</label>
-            <select id="tpComboIssue" class="tp-select" onchange="window.onTpIssueComboChange()">
-              <option value="">Cargando tareas desde Jira...</option>
-            </select>
-          </div>
-        </div>
-
         <section class="tp-generation-qas-section tp-origin-section">
-          <strong style="font-size:0.84rem;">Datos de QAS</strong>
+          <strong style="font-size:0.84rem;">Datos de la solicitud</strong>
           <div class="tp-generation-qas-grid">
             <div>
               <label for="tpQasProduct" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Producto (componente de QAS)</label>
-              <select id="tpQasProduct" class="tp-select" onchange="window.onQasProductOrScopeChange()">
+              <select id="tpQasProduct" class="tp-select" onchange="window.onQasProductOrEpicChange()">
                 <option value="">Cargando componentes de QAS...</option>
               </select>
             </div>
             <div>
-              <label for="tpQasScope" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Versión / épica de QAS</label>
-              <select id="tpQasScope" class="tp-select" onchange="window.onQasProductOrScopeChange()">
-                <option value="">Cargando versiones y épicas...</option>
+              <label for="tpQasEpic" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Épica</label>
+              <select id="tpQasEpic" class="tp-select" onchange="window.onQasProductOrEpicChange()">
+                <option value="">Cargando épicas...</option>
               </select>
             </div>
             <div>
-              <label for="tpQasIssue" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">QAS</label>
-              <select id="tpQasIssue" class="tp-select" disabled>
-                <option value="">Selecciona producto y versión / épica</option>
-              </select>
-            </div>
-            <div class="tp-generation-qas-meta-field">
-              <label for="tpOriginPbiKey" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">PBI de origen</label>
-              <input id="tpOriginPbiKey" type="text" class="tp-field-input" placeholder="Ej. QAS-123" oninput="window.updateGenerationOriginPbiKey(this.value)">
-            </div>
-            <div class="tp-generation-qas-meta-field">
               <label for="tpResponsible" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Responsable</label>
               <select id="tpResponsible" class="tp-select">
                 <option value="">Cargando usuarios de Jira...</option>
               </select>
             </div>
-            <div id="tpQasGenerationStatus" role="status" style="font-size:0.74rem; color:var(--muted);">
-              Las incidencias QAS se cargarán según el componente y la versión / épica seleccionados.
+            <div class="tp-generation-qas-full-field">
+              <label for="tpQasIssue" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">QAS</label>
+              <select id="tpQasIssue" class="tp-select" onchange="window.onQasIssueChange()" disabled>
+                <option value="">Selecciona producto y épica</option>
+              </select>
+            </div>
+            <div class="tp-generation-qas-full-field">
+              <label for="tpComboIssue" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">PBI de origen</label>
+              <select id="tpComboIssue" class="tp-select" onchange="window.onTpIssueComboChange()" disabled>
+                <option value="">Selecciona una QAS para cargar sus tareas relacionadas</option>
+              </select>
+              <div id="tpRelatedPbiStatus" role="status" style="font-size:0.74rem; color:var(--muted); margin-top:4px;">
+                Las tareas relacionadas aparecerán al seleccionar una QAS.
+              </div>
+            </div>
+            <div id="tpQasGenerationStatus" class="tp-generation-qas-full-field" role="status" style="font-size:0.74rem; color:var(--muted);">
+              Las solicitudes QAS se cargarán según el producto y la épica seleccionados.
             </div>
           </div>
         </section>
 
-        <section class="tp-generation-context-section tp-origin-section" aria-labelledby="tpGenerationOriginHeading">
+        <section class="tp-generation-context-section tp-origin-section" aria-label="Contexto adicional">
           <div class="tp-generation-context-grid">
             <div>
               <label for="tpConfluenceProject" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Contexto de aplicación (Confluence)</label>
@@ -3062,23 +3377,10 @@
                 La PBI de Jira sigue siendo la fuente de requisitos; Confluence aporta contexto.
               </div>
             </div>
-            <div>
-              <strong id="tpGenerationOriginHeading" style="font-size:0.78rem; display:block; margin-bottom:5px;">PBI de origen</strong>
-              <label class="tp-origin-option">
-                <input id="tpIncludeSourcePbi" type="checkbox" checked onchange="window.toggleGenerationOriginOption('includeSourcePbi', this.checked)">
-                <span>Incluir enlace en el TP</span>
-              </label>
-              <input id="tpSourcePbiUrl" type="url" class="tp-field-input" style="margin-top:5px;" placeholder="Enlace del PBI seleccionado" aria-label="Enlace del PBI de origen" oninput="window.updateGenerationSourceUrl('sourcePbiUrl', this.value)">
-            </div>
-            <div>
-              <strong style="font-size:0.78rem; display:block; margin-bottom:5px;">QAS de origen</strong>
-              <label class="tp-origin-option">
-                <input id="tpIncludeSourceQas" type="checkbox" onchange="window.toggleGenerationOriginOption('includeSourceQas', this.checked)">
-                <span>Incluir enlace en el TP</span>
-              </label>
-              <div id="tpSourceQasFields" hidden>
-                <input id="tpSourceQasUrl" type="url" class="tp-field-input" style="margin-top:5px;" placeholder="https://jira.ejemplo.com/browse/QAS-123" aria-label="Enlace del QAS de origen" oninput="window.updateGenerationSourceUrl('sourceQasUrl', this.value)">
-              </div>
+            <div class="tp-generation-user-context">
+              <label for="tpGenerationAdditionalContext" style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Contexto adicional para la IA</label>
+              <textarea id="tpGenerationAdditionalContext" class="tp-field-input" rows="3" maxlength="5000" placeholder="Añade información funcional que ayude a completar los requisitos de la PBI."></textarea>
+              <div style="font-size:0.7rem; color:var(--muted); margin-top:3px;">Este contexto se usará para generar el Test Plan y los pasos de sus Test Cases.</div>
             </div>
           </div>
           <details class="tp-generation-additional-sources" style="border-top:1px solid var(--border);">
@@ -3132,7 +3434,6 @@
     });
 
     const initializers = [
-      ['jira-projects-and-issues', initPickerFromJiraExplorer],
       ['confluence-projects', loadConfluenceProjects],
       ['qas-options', initQasGenerationOptions]
     ];
@@ -3157,60 +3458,12 @@
     generationLog('open:complete', { durationMs: Math.round(performance.now() - openedAt) });
   };
 
-  // Inicializa el selector de proyecto reutilizando los datos del explorador Jira.
-  async function initPickerFromJiraExplorer() {
-    const projSel = document.getElementById('tpComboProject');
-    const typeSel = document.getElementById('tpComboIssueType');
-    const issueSel = document.getElementById('tpComboIssue');
-    if (!projSel || !typeSel || !issueSel) return;
-
-    try {
-      const creds = await resolveJiraCreds(true);
-      const metaRes = await fetchGenerationRequest('/api/jira-explorer/metadata', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(creds)
-      });
-      const meta = await metaRes.json();
-      if (!metaRes.ok) {
-        throw new Error(meta.error || 'Error cargando metadatos de Jira');
-      }
-
-      const projects = Array.isArray(meta.projects) ? meta.projects : [];
-      const issueTypes = Array.isArray(meta.issueTypes) ? meta.issueTypes : [];
-      generationLog('jira:metadata-summary', {
-        projectCount: projects.length,
-        issueTypeCount: issueTypes.length
-      });
-      projSel.innerHTML =
-        `<option value="ALL">QAT + QAS (Por defecto)</option>` +
-        projects.map(p => `<option value="${esc(p.key)}">${esc(p.key)} — ${esc(p.name)}</option>`).join('');
-
-      const jexProj = document.getElementById('jexProjectCombo')?.value;
-      if (jexProj && [...projSel.options].some(o => o.value === jexProj)) {
-        projSel.value = jexProj;
-      }
-
-      typeSel.innerHTML =
-        `<option value="ALL">Todos los tipos</option>` +
-        issueTypes.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
-
-      await window.onTpProjectOrTypeChange();
-    } catch (err) {
-      generationLog('jira:metadata-error', {
-        message: err instanceof Error ? err.message : String(err)
-      });
-      issueSel.innerHTML = `<option value="">Error: ${esc(err.message)}</option>`;
-      notify(`Error cargando datos de Jira: ${err.message}`, 'error');
-    }
-  }
-
   async function initQasGenerationOptions() {
     const productSel = document.getElementById('tpQasProduct');
-    const scopeSel = document.getElementById('tpQasScope');
+    const epicSel = document.getElementById('tpQasEpic');
     const responsibleSel = document.getElementById('tpResponsible');
     const status = document.getElementById('tpQasGenerationStatus');
-    if (!productSel || !scopeSel || !responsibleSel) return;
+    if (!productSel || !epicSel || !responsibleSel) return;
 
     try {
       const res = await fetchGenerationRequest('/api/jira-explorer/qas-generation-options', {
@@ -3223,13 +3476,11 @@
 
       const options = {
         components: Array.isArray(data.components) ? data.components : [],
-        versions: Array.isArray(data.versions) ? data.versions : [],
         epics: Array.isArray(data.epics) ? data.epics : [],
         users: Array.isArray(data.users) ? data.users : []
       };
       generationLog('jira:qas-options-summary', {
         componentCount: options.components.length,
-        versionCount: options.versions.length,
         epicCount: options.epics.length,
         userCount: options.users.length
       });
@@ -3239,18 +3490,11 @@
         options.components.map(component =>
           `<option value="${esc(component.id)}">${esc(component.name)}</option>`
         ).join('');
-      scopeSel.innerHTML =
-        '<option value="">-- Selecciona versión o épica --</option>' +
-        (options.versions.length
-          ? `<optgroup label="Versiones">${options.versions.map(version =>
-            `<option value="version:${esc(version.id)}">${esc(version.name)}</option>`
-          ).join('')}</optgroup>`
-          : '') +
-        (options.epics.length
-          ? `<optgroup label="Épicas">${options.epics.map(epic =>
-            `<option value="epic:${esc(epic.key)}">${esc(epic.key)} — ${esc(epic.summary)}</option>`
-          ).join('')}</optgroup>`
-          : '');
+      epicSel.innerHTML =
+        '<option value="">-- Selecciona épica --</option>' +
+        options.epics.map(epic =>
+          `<option value="${esc(epic.key)}">${esc(epic.key)} — ${esc(epic.summary)}</option>`
+        ).join('');
       responsibleSel.innerHTML =
         '<option value="">-- Selecciona responsable --</option>' +
         options.users.map(user =>
@@ -3260,11 +3504,11 @@
       if (status) {
         const missing = [];
         if (!options.components.length) missing.push('componentes');
-        if (!options.versions.length && !options.epics.length) missing.push('versiones y épicas');
+        if (!options.epics.length) missing.push('épicas');
         if (!options.users.length) missing.push('usuarios asignables');
         status.textContent = missing.length
           ? `Jira no devolvió ${missing.join(', ')} para QAS.`
-          : 'Selecciona el producto y la versión / épica para cargar las incidencias QAS.';
+          : 'Selecciona el producto y la épica para cargar las solicitudes QAS.';
         status.style.color = missing.length ? 'var(--danger, #f87171)' : 'var(--muted)';
       }
     } catch (err) {
@@ -3272,7 +3516,7 @@
         message: err instanceof Error ? err.message : String(err)
       });
       productSel.innerHTML = `<option value="">Error: ${esc(err.message)}</option>`;
-      scopeSel.innerHTML = `<option value="">Error: ${esc(err.message)}</option>`;
+      epicSel.innerHTML = `<option value="">Error: ${esc(err.message)}</option>`;
       responsibleSel.innerHTML = `<option value="">Error: ${esc(err.message)}</option>`;
       if (status) {
         status.textContent = `No se pudieron cargar las opciones de QAS: ${err.message}`;
@@ -3282,32 +3526,50 @@
     }
   }
 
-  window.onQasProductOrScopeChange = async function () {
+  function resetRelatedPbiPicker(message = 'Las tareas relacionadas aparecerán al seleccionar una QAS.') {
+    const issueSel = document.getElementById('tpComboIssue');
+    const status = document.getElementById('tpRelatedPbiStatus');
+    const btnGen = document.getElementById('btnConfirmGenerateTpCombo');
+    tpState.pickerIssues = [];
+    if (issueSel) {
+      issueSel.disabled = true;
+      issueSel.innerHTML = `<option value="">${esc(message)}</option>`;
+    }
+    if (status) {
+      status.textContent = message;
+      status.style.color = 'var(--muted)';
+    }
+    if (btnGen) btnGen.disabled = true;
+  }
+
+  window.onQasProductOrEpicChange = async function () {
     const metadata = tpState.generationMetadata;
     const productSel = document.getElementById('tpQasProduct');
-    const scopeSel = document.getElementById('tpQasScope');
+    const epicSel = document.getElementById('tpQasEpic');
     const issueSel = document.getElementById('tpQasIssue');
     const status = document.getElementById('tpQasGenerationStatus');
-    if (!metadata || !productSel || !scopeSel || !issueSel) return;
+    if (!metadata || !productSel || !epicSel || !issueSel) return;
 
     const requestId = ++metadata.qasIssueRequestId;
+    metadata.relatedPbiRequestId += 1;
     const componentId = productSel.value;
-    const [scopeType, scopeId] = String(scopeSel.value || '').split(':', 2);
+    const epicKey = epicSel.value;
     metadata.qasIssues = [];
     issueSel.disabled = true;
-    issueSel.innerHTML = '<option value="">Selecciona producto y versión / épica</option>';
+    issueSel.innerHTML = '<option value="">Selecciona producto y épica</option>';
+    resetRelatedPbiPicker('Selecciona una QAS para cargar sus tareas relacionadas.');
 
-    if (!componentId || !scopeType || !scopeId) {
+    if (!componentId || !epicKey) {
       if (status) {
-        status.textContent = 'Las incidencias QAS se cargarán según el componente y la versión / épica seleccionados.';
+        status.textContent = 'Selecciona el producto y la épica para cargar las solicitudes QAS.';
         status.style.color = 'var(--muted)';
       }
       return;
     }
 
-    issueSel.innerHTML = '<option value="">Cargando incidencias QAS...</option>';
+    issueSel.innerHTML = '<option value="">Cargando solicitudes QAS...</option>';
     if (status) {
-      status.textContent = 'Consultando incidencias QAS en Jira...';
+      status.textContent = 'Consultando solicitudes QAS en Jira...';
       status.style.color = 'var(--muted)';
     }
     try {
@@ -3315,7 +3577,7 @@
       const res = await fetchGenerationRequest('/api/jira-explorer/qas-generation-issues', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...creds, componentId, scopeType, scopeId })
+        body: JSON.stringify({ ...creds, componentId, epicKey })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Error cargando incidencias QAS');
@@ -3336,11 +3598,11 @@
       if (status) {
         const total = Number(data.total) || metadata.qasIssues.length;
         if (!metadata.qasIssues.length) {
-          status.textContent = 'No se encontraron incidencias QAS para el producto y la versión / épica seleccionados.';
+          status.textContent = 'No se encontraron solicitudes QAS para el producto y la épica seleccionados.';
         } else if (total > metadata.qasIssues.length) {
-          status.textContent = `Mostrando ${metadata.qasIssues.length} de ${total} incidencias QAS; afina los filtros para ver menos resultados.`;
+          status.textContent = `Mostrando ${metadata.qasIssues.length} de ${total} solicitudes QAS.`;
         } else {
-          status.textContent = `${total} incidencias QAS encontradas.`;
+          status.textContent = `${total} solicitudes QAS encontradas.`;
         }
         status.style.color = 'var(--muted)';
       }
@@ -3362,10 +3624,55 @@
     }
   };
 
-  window.updateGenerationOriginPbiKey = function (value) {
-    if (!tpState.generationMetadata) return;
-    tpState.generationMetadata.originPbiKeyEdited = true;
-    tpState.generationMetadata.originPbiKey = value;
+  window.onQasIssueChange = async function () {
+    const metadata = tpState.generationMetadata;
+    const qasIssueKey = document.getElementById('tpQasIssue')?.value || '';
+    const status = document.getElementById('tpRelatedPbiStatus');
+    if (!metadata) return;
+
+    const requestId = ++metadata.relatedPbiRequestId;
+    resetRelatedPbiPicker(qasIssueKey
+      ? 'Cargando tareas relacionadas con la QAS...'
+      : 'Selecciona una QAS para cargar sus tareas relacionadas.');
+    if (!qasIssueKey) return;
+
+    try {
+      const creds = await resolveJiraCreds();
+      const res = await fetchGenerationRequest('/api/jira-explorer/qas-generation-related-issues', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...creds, qasIssueKey })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Error cargando tareas relacionadas con la QAS');
+      if (requestId !== metadata.relatedPbiRequestId) return;
+
+      tpState.pickerIssues = Array.isArray(data.issues) ? data.issues : [];
+      const issueSel = document.getElementById('tpComboIssue');
+      if (!issueSel) return;
+      issueSel.innerHTML = tpState.pickerIssues.length
+        ? '<option value="">-- Selecciona el PBI de origen --</option>' +
+          tpState.pickerIssues.map(issue =>
+            `<option value="${esc(issue.key)}">${esc(issue.key)} — ${esc(issue.summary)}</option>`
+          ).join('')
+        : '<option value="">No hay tareas relacionadas con esta QAS</option>';
+      issueSel.disabled = !tpState.pickerIssues.length;
+      if (status) {
+        const total = Number(data.total) || tpState.pickerIssues.length;
+        status.textContent = tpState.pickerIssues.length
+          ? `${tpState.pickerIssues.length} tareas relacionadas encontradas${total > tpState.pickerIssues.length ? ` (de ${total})` : ''}.`
+          : 'No se encontraron tareas relacionadas con esta QAS en el proyecto QAS.';
+        status.style.color = 'var(--muted)';
+      }
+    } catch (err) {
+      if (requestId !== metadata.relatedPbiRequestId) return;
+      generationLog('jira:related-pbi-error', {
+        message: err instanceof Error ? err.message : String(err)
+      });
+      resetRelatedPbiPicker(`No se pudieron cargar las tareas relacionadas: ${err.message}`);
+      if (status) status.style.color = 'var(--danger, #f87171)';
+      notify(`Error cargando tareas relacionadas con la QAS: ${err.message}`, 'error');
+    }
   };
 
   // Carga desde el backend los proyectos disponibles en Confluence.
@@ -3465,142 +3772,43 @@
     renderGenerationSources();
   };
 
-  // Cambia si los enlaces de origen se incluirán en el Test Plan generado.
-  window.toggleGenerationOriginOption = function (field, included) {
-    const metadata = tpState.generationMetadata;
-    if (!metadata || !['includeSourcePbi', 'includeSourceQas'].includes(field)) return;
-    metadata[field] = Boolean(included);
-
-    const pbiUrl = document.getElementById('tpSourcePbiUrl');
-    if (pbiUrl) pbiUrl.disabled = !metadata.includeSourcePbi;
-    const qasFields = document.getElementById('tpSourceQasFields');
-    if (qasFields) qasFields.hidden = !metadata.includeSourceQas;
-  };
-
-  // Actualiza la URL de origen introducida en el formulario de generación.
-  window.updateGenerationSourceUrl = function (field, value) {
-    const metadata = tpState.generationMetadata;
-    if (!metadata || !['sourcePbiUrl', 'sourceQasUrl'].includes(field)) return;
-    metadata[field] = value;
-    if (field === 'sourcePbiUrl') metadata.sourcePbiUrlEdited = true;
-  };
-
-  // Actualiza las opciones de Test Case al cambiar proyecto o tipo.
-  window.onTpProjectOrTypeChange = async function () {
-    const projVal = document.getElementById('tpComboProject')?.value || 'ALL';
-    const typeVal = document.getElementById('tpComboIssueType')?.value || 'ALL';
-    const issueSel = document.getElementById('tpComboIssue');
-    const btnGen = document.getElementById('btnConfirmGenerateTpCombo');
-
-    if (btnGen) btnGen.disabled = true;
-    if (!issueSel) return;
-    issueSel.innerHTML = `<option value="">Cargando tareas...</option>`;
-
-    try {
-      const creds = await resolveJiraCreds();
-      const res = await fetchGenerationRequest('/api/jira-explorer/list', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...creds,
-          projectKey: projVal,
-          listType: 'all',
-          customJql: '',
-          issueType: typeVal,
-          status: 'ALL',
-          searchText: '',
-          maxResults: 80
-        })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Error obteniendo tareas desde Jira');
-      }
-
-      tpState.pickerIssues = Array.isArray(data.issues) ? data.issues : [];
-      generationLogIfOpen('jira:issue-list-summary', { issueCount: tpState.pickerIssues.length });
-      if (!tpState.pickerIssues.length) {
-        issueSel.innerHTML = `<option value="">No hay tareas para esa selección</option>`;
-        return;
-      }
-
-      issueSel.innerHTML =
-        `<option value="">-- Selecciona una tarea --</option>` +
-        tpState.pickerIssues
-          .map(it => `<option value="${esc(it.key)}" data-project="${esc(it.project || 'QAS')}">${esc(it.key)} — ${esc(it.summary)}</option>`)
-          .join('');
-    } catch (err) {
-      generationLogIfOpen('jira:issue-list-error', {
-        message: err instanceof Error ? err.message : String(err)
-      });
-      issueSel.innerHTML = `<option value="">Error: ${esc(err.message)}</option>`;
-      notify(`Error cargando tareas: ${err.message}`, 'error');
-    }
-  };
-
   // Guarda la selección actual del Test Case en el estado del formulario.
   window.onTpIssueComboChange = function () {
     const btnGen = document.getElementById('btnConfirmGenerateTpCombo');
     const issueKey = (document.getElementById('tpComboIssue')?.value || '').trim().toUpperCase();
     if (btnGen) btnGen.disabled = !issueKey;
-
-    const metadata = tpState.generationMetadata;
-    const selectedIssue = tpState.pickerIssues.find(issue => String(issue.key).toUpperCase() === issueKey);
-    const pbiUrlInput = document.getElementById('tpSourcePbiUrl');
-    if (metadata && pbiUrlInput && !metadata.sourcePbiUrlEdited) {
-      metadata.sourcePbiUrl = selectedIssue?.url || '';
-      pbiUrlInput.value = metadata.sourcePbiUrl;
-    }
-    const originPbiInput = document.getElementById('tpOriginPbiKey');
-    if (metadata && originPbiInput && !metadata.originPbiKeyEdited) {
-      metadata.originPbiKey = selectedIssue?.key || '';
-      originPbiInput.value = metadata.originPbiKey;
-    }
   };
 
   // Envía la selección y genera un Test Plan desde los combos de Jira.
   window.submitGenerateTpFromCombos = async function () {
     const issueSel = document.getElementById('tpComboIssue');
     const pbiKey = (issueSel?.value || '').trim().toUpperCase();
-    const selectedOpt = issueSel?.options?.[issueSel.selectedIndex];
-    const jiraProjectKey = (
-      selectedOpt?.getAttribute('data-project') ||
-      document.getElementById('tpComboProject')?.value ||
-      pbiKey.split('-')[0] ||
-      'QAS'
-    ).trim().toUpperCase();
+    const jiraProjectKey = 'QAS';
     const confluenceProjectPageId = document.getElementById('tpConfluenceProject')?.value || '';
     const metadata = tpState.generationMetadata || {};
-    const includeSourcePbi = metadata.includeSourcePbi !== false;
-    const includeSourceQas = metadata.includeSourceQas === true;
+    const includeSourcePbi = true;
+    const includeSourceQas = true;
     const selectedIssue = tpState.pickerIssues.find(issue => String(issue.key).toUpperCase() === pbiKey);
-    const sourcePbiUrl = includeSourcePbi
-      ? String(document.getElementById('tpSourcePbiUrl')?.value || selectedIssue?.url || '').trim()
-      : '';
-    const sourceQasUrl = includeSourceQas
-      ? String(document.getElementById('tpSourceQasUrl')?.value || '').trim()
-      : '';
-    const originPbiKey = String(document.getElementById('tpOriginPbiKey')?.value || '').trim().toUpperCase();
     const qasOptions = metadata.qasOptions || {};
     const qasProductId = document.getElementById('tpQasProduct')?.value || '';
-    const qasScopeValue = document.getElementById('tpQasScope')?.value || '';
-    const [qasScopeType, qasScopeId] = qasScopeValue.split(':', 2);
+    const qasEpicKey = document.getElementById('tpQasEpic')?.value || '';
     const qasProductOption = qasOptions.components?.find(item => String(item.id) === qasProductId);
-    const qasScopeOption = qasScopeType === 'version'
-      ? qasOptions.versions?.find(item => String(item.id) === qasScopeId)
-      : qasOptions.epics?.find(item => String(item.key) === qasScopeId);
+    const qasEpicOption = qasOptions.epics?.find(item => String(item.key) === qasEpicKey);
     const qasIssueKey = document.getElementById('tpQasIssue')?.value || '';
     const qasIssueOption = metadata.qasIssues?.find(item => item.key === qasIssueKey);
+    const sourcePbiUrl = String(selectedIssue?.url || '').trim();
+    const sourceQasUrl = String(qasIssueOption?.url || '').trim();
+    const additionalContext = String(document.getElementById('tpGenerationAdditionalContext')?.value || '').trim();
     const responsibleId = document.getElementById('tpResponsible')?.value || '';
     const responsibleOption = qasOptions.users?.find(item => item.id === responsibleId);
     const qasProduct = qasProductOption
       ? { id: qasProductOption.id, name: qasProductOption.name }
       : null;
-    const qasScope = qasScopeOption
+    const qasScope = qasEpicOption
       ? {
-          type: qasScopeType,
-          id: qasScopeType === 'epic' ? qasScopeOption.key : qasScopeOption.id,
-          name: qasScopeType === 'epic' ? `${qasScopeOption.key} — ${qasScopeOption.summary}` : qasScopeOption.name
+          type: 'epic',
+          id: qasEpicOption.key,
+          name: `${qasEpicOption.key} — ${qasEpicOption.summary}`
         }
       : null;
     const qasIssue = qasIssueOption
@@ -3620,16 +3828,16 @@
       .map(source => source.file);
 
     if (!pbiKey) return;
-    if (includeSourcePbi && sourcePbiUrl && !safeExternalUrl(sourcePbiUrl)) {
-      notify('El enlace del PBI debe ser una URL HTTP o HTTPS válida.', 'error');
+    if (!qasIssueOption) {
+      notify('Selecciona una QAS antes de elegir el PBI de origen.', 'error');
       return;
     }
-    if (includeSourceQas && !safeExternalUrl(sourceQasUrl)) {
-      notify('Añade una URL Jira válida para el QAS de origen.', 'error');
+    if (!safeExternalUrl(sourcePbiUrl)) {
+      notify('No se pudo obtener el enlace del PBI desde Jira.', 'error');
       return;
     }
-    if (originPbiKey && !/^[A-Z][A-Z0-9]+-\d+$/.test(originPbiKey)) {
-      notify('El PBI de origen debe ser una clave Jira válida, por ejemplo QAS-123.', 'error');
+    if (!safeExternalUrl(sourceQasUrl)) {
+      notify('No se pudo obtener el enlace de la QAS desde Jira.', 'error');
       return;
     }
     if (additionalSources.length > 30) {
@@ -3741,7 +3949,7 @@
           qasProduct,
           qasScope,
           qasIssue,
-          originPbiKey,
+          additionalContext,
           responsible,
           model: 'auto',
           jiraCreds: await resolveJiraCreds(true)
@@ -3825,6 +4033,8 @@
       tpState.editingPlan = structuredClone(data.plan);
       tpState.selectedTcIndex = 0;
       tpState.activeTcDetailsCollapsed = false;
+      tpState.originDetailsCollapsed = false;
+      tpState.originLinksEditing = false;
       tpState.expandedModalTcSteps = (tpState.editingPlan.testCases?.[0]?.steps || [])
         .map((_, index) => index);
       tpState.tcSidebarCollapsed = false;
@@ -3864,8 +4074,8 @@
 
     if (typeof plan.sourcePbiUrl !== 'string') plan.sourcePbiUrl = plan.pbi?.url || '';
     if (typeof plan.sourceQasUrl !== 'string') plan.sourceQasUrl = '';
-    if (typeof plan.includeSourcePbi !== 'boolean') plan.includeSourcePbi = true;
-    if (typeof plan.includeSourceQas !== 'boolean') plan.includeSourceQas = Boolean(plan.sourceQasUrl);
+    plan.includeSourcePbi = true;
+    plan.includeSourceQas = true;
     if (!Array.isArray(plan.referenceLinks)) plan.referenceLinks = [];
     if (!Array.isArray(plan.attachments)) plan.attachments = [];
     const cases = plan.testCases || [];
@@ -3874,6 +4084,7 @@
     const sent = isPlanSent(plan);
     const planJiraKey = getPlanJiraKey(plan);
     const attachments = plan.attachments;
+    const hasRegenerationContext = hasTestPlanRegenerationContext(plan);
     const qasGeneration = plan.qasGeneration || {};
     const qasGenerationDetails = [
       qasGeneration.product?.name ? `Producto: ${qasGeneration.product.name}` : '',
@@ -3919,7 +4130,7 @@
         const stepExpanded = tpState.expandedModalTcSteps.includes(sIdx);
         const toggleLabel = `${stepExpanded ? 'Plegar' : 'Desplegar'} paso ${sIdx + 1}`;
         return `
-          <div class="tp-step-box">
+          <div class="tp-step-box ${stepExpanded ? 'tp-step-box-expanded' : ''}">
             <strong class="tp-step-number" aria-label="Paso ${sIdx + 1}" title="Paso ${sIdx + 1}">${String(sIdx + 1).padStart(2, '0')}</strong>
             <details class="tp-step-details" data-step-index="${sIdx}" ${stepExpanded ? 'open' : ''} ontoggle="window.setModalTcStepExpanded(${sIdx}, this.open)">
               <summary class="tp-step-summary" aria-label="Plegar o desplegar paso ${sIdx + 1}">
@@ -3944,6 +4155,22 @@
               <button type="button" class="btn-sec tp-step-icon-btn tp-step-toggle" onclick="window.toggleModalTcStep(${sIdx})" title="${toggleLabel}" aria-label="${toggleLabel}">
                 <span class="tp-step-chevron" aria-hidden="true"></span>
               </button>
+              <button type="button" class="btn-sec tp-step-icon-btn tp-step-move" onclick="window.moveModalTcStep(${sIdx}, -1)" title="Mover paso arriba" aria-label="Mover paso ${sIdx + 1} arriba" ${sIdx === 0 ? 'disabled' : ''}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m6 15 6-6 6 6"></path>
+                </svg>
+              </button>
+              <button type="button" class="btn-sec tp-step-icon-btn tp-step-move" onclick="window.moveModalTcStep(${sIdx}, 1)" title="Mover paso abajo" aria-label="Mover paso ${sIdx + 1} abajo" ${sIdx === (activeTc.steps.length - 1) ? 'disabled' : ''}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6"></path>
+                </svg>
+              </button>
+              <button type="button" class="btn-sec tp-step-icon-btn tp-step-duplicate" onclick="window.duplicateModalTcStep(${sIdx})" title="Clonar paso" aria-label="Clonar paso ${sIdx + 1}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="8" y="8" width="13" height="13" rx="2"></rect>
+                  <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path>
+                </svg>
+              </button>
               <button type="button" class="btn-ghost-danger tp-step-icon-btn tp-step-delete" onclick="window.deleteModalTcStep(${sIdx})" title="Eliminar paso" aria-label="Eliminar paso ${sIdx + 1}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M3 6h18"></path>
@@ -3951,6 +4178,9 @@
                   <path d="m19 6-1 14H6L5 6"></path>
                   <path d="M10 11v5M14 11v5"></path>
                 </svg>
+              </button>
+              <button type="button" class="btn-sec tp-step-icon-btn tp-step-insert" onclick="window.insertModalTcStepAfter(${sIdx})" title="Añadir paso debajo" aria-label="Añadir un paso debajo del paso ${sIdx + 1}">
+                <span aria-hidden="true">+</span>
               </button>
             </div>
           </div>
@@ -3990,33 +4220,39 @@
             </section>`
           : ''}
 
-        <section class="tp-origin-section" aria-labelledby="tpOriginHeading">
-          <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:12px;">
-            <div>
-              <strong id="tpOriginHeading" style="font-size:0.9rem;">Origen y documentación</strong>
-              <div style="margin-top:3px; color:var(--muted); font-size:0.76rem;">Enlaces de origen se incluirán en Jira. Los archivos adjuntos se guardan en QA Forge.</div>
-            </div>
+        <details class="tp-origin-section" aria-labelledby="tpOriginHeading" ${tpState.originDetailsCollapsed ? '' : 'open'} ontoggle="window.setOriginDetailsExpanded(this.open)">
+          <summary class="tp-origin-summary" id="tpOriginHeading">
+            <span class="tp-origin-summary-copy">
+              <strong style="font-size:0.9rem;">Origen y documentación</strong>
+              <span style="margin-top:3px; color:var(--muted); font-size:0.76rem;">Enlaces de origen se incluirán en Jira. Los archivos adjuntos se guardan en QA Forge.</span>
+            </span>
+            <span class="tp-origin-summary-chevron" aria-hidden="true"></span>
+          </summary>
+          <div class="tp-origin-content">
+          <div class="tp-origin-links-bar">
+            <a id="modalTpPbiPreview" class="tp-origin-link-preview tp-origin-link-card" aria-label="Abrir PBI ${esc(plan.pbi?.key || '')} en Jira" title="Abrir PBI ${esc(plan.pbi?.key || '')} en Jira" href="${esc(safeExternalUrl(plan.sourcePbiUrl))}" target="_blank" rel="noopener noreferrer" ${safeExternalUrl(plan.sourcePbiUrl) ? '' : 'hidden'}>
+              <span class="tp-origin-link-badge">PBI</span>
+              <span class="tp-origin-link-key">${esc(plan.pbi?.key || 'Abrir Jira')}</span>
+              <svg class="tp-origin-link-external" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h4v4"></path><path d="M13 3 7 9"></path><path d="M12 9v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"></path></svg>
+            </a>
+            <a id="modalTpQasPreview" class="tp-origin-link-preview tp-origin-link-card tp-origin-link-card-qas" aria-label="Abrir QAS ${esc(qasGeneration.issue?.key || '')} en Jira" title="Abrir QAS ${esc(qasGeneration.issue?.key || '')} en Jira" href="${esc(safeExternalUrl(plan.sourceQasUrl))}" target="_blank" rel="noopener noreferrer" ${safeExternalUrl(plan.sourceQasUrl) ? '' : 'hidden'}>
+              <span class="tp-origin-link-badge">QAS</span>
+              <span class="tp-origin-link-key">${esc(qasGeneration.issue?.key || 'Abrir Jira')}</span>
+              <svg class="tp-origin-link-external" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h4v4"></path><path d="M13 3 7 9"></path><path d="M12 9v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"></path></svg>
+            </a>
+            <button type="button" class="btn-sec tp-origin-link-edit-toggle" id="btnToggleOriginLinksEdit" onclick="window.toggleOriginLinksEditing()" aria-label="${tpState.originLinksEditing ? 'Cerrar edición de enlaces' : 'Editar enlaces de origen'}" title="${tpState.originLinksEditing ? 'Cerrar edición' : 'Editar enlaces'}" aria-pressed="${tpState.originLinksEditing}">
+              <svg class="tp-origin-edit-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${tpState.originLinksEditing ? 'hidden' : ''}><path d="m15 5 4 4"></path><path d="M4 20h4l11-11a2.1 2.1 0 0 0-4-4L4 16v4Z"></path></svg>
+              <svg class="tp-origin-done-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${tpState.originLinksEditing ? '' : 'hidden'}><path d="m5 12 4 4L19 6"></path></svg>
+            </button>
           </div>
-          <div class="tp-origin-grid">
+          <div id="tpOriginLinkEditFields" class="tp-origin-link-edit-grid" ${tpState.originLinksEditing ? '' : 'hidden'}>
             <div>
-              <label class="tp-origin-option" style="margin-bottom:6px;">
-                <input type="checkbox" ${plan.includeSourcePbi ? 'checked' : ''} onchange="window.updateTestPlanOriginIncluded('includeSourcePbi', this.checked)">
-                <span>Incluir PBI de origen en Jira</span>
-              </label>
               <label class="tp-field-label" for="modalTpPbiUrl">PBI de origen (Jira)</label>
               <input id="modalTpPbiUrl" type="url" class="tp-field-input" placeholder="https://jira.ejemplo.com/browse/PBI-123" value="${esc(plan.sourcePbiUrl)}" oninput="window.updateTestPlanSourceField('sourcePbiUrl', this.value)">
-              <a id="modalTpPbiPreview" class="tp-origin-link-preview" href="${esc(safeExternalUrl(plan.sourcePbiUrl))}" target="_blank" rel="noopener noreferrer" ${safeExternalUrl(plan.sourcePbiUrl) ? '' : 'hidden'}>Abrir PBI en Jira ↗</a>
             </div>
             <div>
-              <label class="tp-origin-option" style="margin-bottom:6px;">
-                <input type="checkbox" ${plan.includeSourceQas ? 'checked' : ''} onchange="window.updateTestPlanOriginIncluded('includeSourceQas', this.checked)">
-                <span>Incluir QAS de origen en Jira</span>
-              </label>
-              <div id="modalTpQasFields" ${plan.includeSourceQas ? '' : 'hidden'}>
               <label class="tp-field-label" for="modalTpQasUrl">QAS de origen (Jira)</label>
               <input id="modalTpQasUrl" type="url" class="tp-field-input" placeholder="https://jira.ejemplo.com/browse/QAS-123" value="${esc(plan.sourceQasUrl)}" oninput="window.updateTestPlanSourceField('sourceQasUrl', this.value)">
-              <a id="modalTpQasPreview" class="tp-origin-link-preview" href="${esc(safeExternalUrl(plan.sourceQasUrl))}" target="_blank" rel="noopener noreferrer" ${safeExternalUrl(plan.sourceQasUrl) ? '' : 'hidden'}>Abrir QAS en Jira ↗</a>
-              </div>
             </div>
           </div>
           <div style="margin-top:14px;">
@@ -4045,7 +4281,7 @@
               <button type="button" class="btn-sec" onclick="document.getElementById('modalTpAttachmentsInput').click()">+ Adjuntar archivos</button>
               <input id="modalTpAttachmentsInput" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.csv,.txt,.md" style="display:none;" onchange="window.uploadTestPlanAttachments(this.files)">
             </div>
-            <div style="margin-top:4px; color:var(--muted); font-size:0.74rem;">PDF, Office, ODT, CSV, TXT o Markdown. Máximo 10 MB por archivo.</div>
+            <div style="margin-top:4px; color:var(--muted); font-size:0.74rem;">PDF, Office, ODT, CSV, TXT o Markdown. Máximo 10 MB por archivo. Para regenerar, convierte DOC/XLS/PPT antiguos a su versión moderna o PDF.</div>
             <div id="tpAttachmentStatus" role="status" style="margin-top:6px; color:var(--muted); font-size:0.76rem;"></div>
             <div style="margin-top:8px;">
               ${attachments.map(attachment => `
@@ -4060,7 +4296,21 @@
               ${attachments.length ? '' : '<div style="color:var(--muted); font-size:0.77rem;">No hay documentos adjuntos.</div>'}
             </div>
           </div>
-        </section>
+          <div id="tpRegenerationActions" style="display:${!sent && (hasRegenerationContext || plan.regenerationUndo) ? 'flex' : 'none'}; align-items:center; gap:8px; flex-wrap:wrap; margin-top:14px;">
+            <button type="button" class="btn-save" id="btnRegenerateTpModal" style="display:${!sent && hasRegenerationContext ? 'inline-flex' : 'none'};" onclick="window.regenerateTestPlanFromContext()">
+              Regenerar con Copilot
+            </button>
+            <button type="button" class="btn-sec" id="btnUndoTpRegeneration" style="display:${!sent && plan.regenerationUndo ? 'inline-flex' : 'none'};" onclick="window.undoTestPlanRegeneration()">
+              Deshacer regeneración
+            </button>
+            <span style="color:var(--muted); font-size:0.76rem;">Copilot tendrá en cuenta el plan anterior y el texto de los adjuntos; los enlaces se pasan como referencias.</span>
+            <span id="tpRegenerationStatus" role="status" aria-live="polite" style="color:var(--muted); font-size:0.76rem;"></span>
+          </div>
+          ${sent && hasRegenerationContext
+            ? '<div style="margin-top:12px; color:var(--muted); font-size:0.76rem;">La regeneración con documentación nueva solo está disponible en Test Plans en borrador.</div>'
+            : ''}
+          </div>
+        </details>
 
         <div class="tp-modal-grid ${tpState.tcSidebarCollapsed ? 'tp-tc-sidebar-collapsed' : ''}">
           <div class="tp-tc-sidebar">
@@ -4085,7 +4335,9 @@
                     </span>
                     <span class="tp-active-tc-summary-name">${esc(activeTc.tcName || 'Sin nombre')}</span>
                   </span>
-                  <span class="tp-active-tc-summary-hint">Detalles</span>
+                  <span class="tp-active-tc-summary-hint" aria-hidden="true">
+                    <span class="tp-step-chevron"></span>
+                  </span>
                 </summary>
                 <div class="tp-active-tc-content">
                   <div class="tp-active-tc-actions">
@@ -4132,6 +4384,7 @@
       </div>
     `;
 
+    refreshTestPlanRegenerationControls();
     requestAnimationFrame(resizeAllModalTextareas);
   }
 
@@ -4152,14 +4405,19 @@
     }
   };
 
-  // Activa o desactiva la publicación de los enlaces de origen del Test Plan.
-  window.updateTestPlanOriginIncluded = function (field, included) {
-    const plan = tpState.editingPlan;
-    if (!plan || !['includeSourcePbi', 'includeSourceQas'].includes(field)) return;
-    plan[field] = Boolean(included);
-    if (field === 'includeSourceQas') {
-      const qasFields = document.getElementById('modalTpQasFields');
-      if (qasFields) qasFields.hidden = !plan.includeSourceQas;
+  window.toggleOriginLinksEditing = function () {
+    tpState.originLinksEditing = !tpState.originLinksEditing;
+    const fields = document.getElementById('tpOriginLinkEditFields');
+    if (fields) fields.hidden = !tpState.originLinksEditing;
+    const button = document.getElementById('btnToggleOriginLinksEdit');
+    if (button) {
+      button.title = tpState.originLinksEditing ? 'Cerrar edición' : 'Editar enlaces';
+      button.setAttribute('aria-label', tpState.originLinksEditing ? 'Cerrar edición de enlaces' : 'Editar enlaces de origen');
+      button.setAttribute('aria-pressed', String(tpState.originLinksEditing));
+      const editIcon = button.querySelector('.tp-origin-edit-icon');
+      const doneIcon = button.querySelector('.tp-origin-done-icon');
+      if (editIcon) editIcon.hidden = tpState.originLinksEditing;
+      if (doneIcon) doneIcon.hidden = !tpState.originLinksEditing;
     }
   };
 
@@ -4177,6 +4435,7 @@
         preview.hidden = !href;
       }
     }
+    refreshTestPlanRegenerationControls();
   };
 
   // Añade una fila vacía para capturar un enlace de documentación.
@@ -4290,6 +4549,118 @@
     }
   };
 
+  window.regenerateTestPlanFromContext = async function () {
+    const plan = tpState.editingPlan;
+    if (!plan || tpState.regenerationBusy) return;
+    if (isPlanSent(plan)) {
+      notify('La regeneración solo está disponible para Test Plans en borrador.', 'info');
+      return;
+    }
+    if (!hasTestPlanRegenerationContext(plan)) {
+      notify('Añade un enlace o adjunto antes de regenerar el Test Plan.', 'info');
+      return;
+    }
+
+    const titleInput = document.getElementById('modalTpTitleInput');
+    const descriptionInput = document.getElementById('modalTpDescInput');
+    if (titleInput) plan.testPlanTitle = titleInput.value;
+    if (descriptionInput) plan.description = descriptionInput.value;
+
+    tpState.regenerationBusy = true;
+    const status = document.getElementById('tpRegenerationStatus');
+    if (status) status.textContent = 'Preparando el contexto para Copilot...';
+    refreshTestPlanRegenerationControls();
+
+    try {
+      const response = await fetch(`/api/test-plans/${encodeURIComponent(plan.id)}/regenerate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+        body: JSON.stringify({
+          currentContent: {
+            testPlanTitle: plan.testPlanTitle,
+            description: plan.description,
+            testCases: plan.testCases
+          },
+          referenceLinks: plan.referenceLinks || [],
+          sourcePbiUrl: plan.sourcePbiUrl || '',
+          sourceQasUrl: plan.sourceQasUrl || '',
+          jiraCreds: await resolveJiraCreds(true)
+        })
+      });
+
+      const result = await readGenerationEventStream(response, progress => {
+        const progressStatus = document.getElementById('tpRegenerationStatus');
+        if (progressStatus) progressStatus.textContent = progress.message || 'Regenerando el Test Plan...';
+      });
+      tpState.editingPlan = result.plan;
+      tpState.selectedTcIndex = 0;
+      tpState.activeTcDetailsCollapsed = false;
+      tpState.expandedModalTcSteps = (result.plan.testCases?.[0]?.steps || []).map((_, index) => index);
+      renderTestPlanEditorModal();
+      const completedStatus = document.getElementById('tpRegenerationStatus');
+      if (completedStatus) completedStatus.textContent = 'Regeneración completada. Puedes deshacerla.';
+      notify('Test Plan y Test Cases regenerados con Copilot.');
+      try {
+        await loadTestPlansDashboard();
+      } catch (error) {
+        console.error('[TP-HUB] No se pudo actualizar el dashboard después de regenerar:', error);
+        notify('La regeneración se completó, pero no se pudo actualizar el dashboard.', 'error');
+      }
+    } catch (error) {
+      const errorStatus = document.getElementById('tpRegenerationStatus');
+      if (errorStatus) errorStatus.textContent = error.message;
+      notify(error.message, 'error');
+    } finally {
+      tpState.regenerationBusy = false;
+      refreshTestPlanRegenerationControls();
+    }
+  };
+
+  window.undoTestPlanRegeneration = async function () {
+    const plan = tpState.editingPlan;
+    if (!plan || tpState.regenerationBusy || !plan.regenerationUndo) return;
+    if (isPlanSent(plan)) {
+      notify('Deshacer solo está disponible para Test Plans en borrador.', 'info');
+      return;
+    }
+
+    tpState.regenerationBusy = true;
+    const status = document.getElementById('tpRegenerationStatus');
+    if (status) status.textContent = 'Restaurando el Test Plan anterior...';
+    refreshTestPlanRegenerationControls();
+
+    try {
+      const response = await fetch(
+        `/api/test-plans/${encodeURIComponent(plan.id)}/undo-regeneration`,
+        { method: 'POST' }
+      );
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Error deshaciendo la regeneración.');
+
+      tpState.editingPlan = result.plan;
+      tpState.selectedTcIndex = 0;
+      tpState.activeTcDetailsCollapsed = false;
+      tpState.expandedModalTcSteps = (result.plan.testCases?.[0]?.steps || []).map((_, index) => index);
+      renderTestPlanEditorModal();
+      const completedStatus = document.getElementById('tpRegenerationStatus');
+      if (completedStatus) completedStatus.textContent = 'Se restauraron el Test Plan y sus Test Cases anteriores.';
+      notify('Se deshizo la regeneración del Test Plan.');
+      try {
+        await loadTestPlansDashboard();
+      } catch (error) {
+        console.error('[TP-HUB] No se pudo actualizar el dashboard después de deshacer:', error);
+        notify('Se deshizo la regeneración, pero no se pudo actualizar el dashboard.', 'error');
+      }
+    } catch (error) {
+      const errorStatus = document.getElementById('tpRegenerationStatus');
+      if (errorStatus) errorStatus.textContent = error.message;
+      notify(error.message, 'error');
+    } finally {
+      tpState.regenerationBusy = false;
+      refreshTestPlanRegenerationControls();
+    }
+  };
+
   // Selecciona el caso visible en el editor del Test Plan.
   window.selectModalTc = function (idx) {
     tpState.selectedTcIndex = idx;
@@ -4308,6 +4679,10 @@
   // Expande o contrae los detalles del caso activo.
   window.setActiveTcDetailsExpanded = function (isExpanded) {
     tpState.activeTcDetailsCollapsed = !isExpanded;
+  };
+
+  window.setOriginDetailsExpanded = function (isExpanded) {
+    tpState.originDetailsCollapsed = !isExpanded;
   };
 
   // Añade un caso de prueba vacío al plan que se está editando.
@@ -4350,9 +4725,69 @@
     if (!tc) return;
     tc.steps = tc.steps || [];
     tc.steps.push({ stepNumber: tc.steps.length + 1, action: '', data: '-', expectedResult: '' });
+    renumberModalTcSteps(tc.steps);
     tpState.expandedModalTcSteps = Array.from(new Set([
       ...(tpState.expandedModalTcSteps || []),
       tc.steps.length - 1
+    ]));
+    renderTestPlanEditorModal();
+  };
+
+  function renumberModalTcSteps(steps) {
+    steps.forEach((step, index) => {
+      step.stepNumber = index + 1;
+    });
+  }
+
+  // Duplica un paso inmediatamente después del indicado.
+  window.duplicateModalTcStep = function (stepIdx) {
+    const tc = tpState.editingPlan?.testCases?.[tpState.selectedTcIndex];
+    if (!tc || !Array.isArray(tc.steps) || !Number.isInteger(stepIdx) || stepIdx < 0 || stepIdx >= tc.steps.length) return;
+
+    tc.steps.splice(stepIdx + 1, 0, { ...tc.steps[stepIdx] });
+    renumberModalTcSteps(tc.steps);
+    tpState.expandedModalTcSteps = Array.from(new Set([
+      ...(tpState.expandedModalTcSteps || []).map(index => index > stepIdx ? index + 1 : index),
+      stepIdx + 1
+    ]));
+    renderTestPlanEditorModal();
+  };
+
+  // Mueve un paso una posición arriba o abajo.
+  window.moveModalTcStep = function (stepIdx, direction) {
+    const tc = tpState.editingPlan?.testCases?.[tpState.selectedTcIndex];
+    if (!tc || !Array.isArray(tc.steps) || !Number.isInteger(stepIdx) || ![-1, 1].includes(direction)) return;
+
+    const targetIdx = stepIdx + direction;
+    if (stepIdx < 0 || stepIdx >= tc.steps.length || targetIdx < 0 || targetIdx >= tc.steps.length) return;
+
+    [tc.steps[stepIdx], tc.steps[targetIdx]] = [tc.steps[targetIdx], tc.steps[stepIdx]];
+    renumberModalTcSteps(tc.steps);
+    tpState.expandedModalTcSteps = (tpState.expandedModalTcSteps || []).map((index) => {
+      if (index === stepIdx) return targetIdx;
+      if (stepIdx < targetIdx && index > stepIdx && index <= targetIdx) return index - 1;
+      if (stepIdx > targetIdx && index >= targetIdx && index < stepIdx) return index + 1;
+      return index;
+    });
+    renderTestPlanEditorModal();
+  };
+
+  // Inserta un paso vacío inmediatamente después del indicado.
+  window.insertModalTcStepAfter = function (stepIdx) {
+    const tc = tpState.editingPlan?.testCases?.[tpState.selectedTcIndex];
+    if (!tc || !Array.isArray(tc.steps) || !Number.isInteger(stepIdx) || stepIdx < 0 || stepIdx >= tc.steps.length) return;
+
+    const insertedIndex = stepIdx + 1;
+    tc.steps.splice(insertedIndex, 0, {
+      stepNumber: insertedIndex + 1,
+      action: '',
+      data: '-',
+      expectedResult: ''
+    });
+    renumberModalTcSteps(tc.steps);
+    tpState.expandedModalTcSteps = Array.from(new Set([
+      ...(tpState.expandedModalTcSteps || []).map(index => index > stepIdx ? index + 1 : index),
+      insertedIndex
     ]));
     renderTestPlanEditorModal();
   };
@@ -4362,6 +4797,7 @@
     const tc = tpState.editingPlan?.testCases?.[tpState.selectedTcIndex];
     if (!tc || !Array.isArray(tc.steps)) return;
     tc.steps.splice(stepIdx, 1);
+    renumberModalTcSteps(tc.steps);
     tpState.expandedModalTcSteps = (tpState.expandedModalTcSteps || [])
       .filter(index => index !== stepIdx)
       .map(index => index > stepIdx ? index - 1 : index);

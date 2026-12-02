@@ -22,6 +22,13 @@ CREATE TABLE IF NOT EXISTS app_sessions (
 CREATE INDEX IF NOT EXISTS app_sessions_user_id_idx ON app_sessions(user_id);
 CREATE INDEX IF NOT EXISTS app_sessions_expires_at_idx ON app_sessions(expires_at);
 
+CREATE TABLE IF NOT EXISTS app_user_dashboard_preferences (
+  user_id text PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+  visible_card_ids jsonb NOT NULL,
+  card_order jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS app_documents (
   document_key text PRIMARY KEY,
   payload jsonb NOT NULL,

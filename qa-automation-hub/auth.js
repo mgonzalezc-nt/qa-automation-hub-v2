@@ -346,6 +346,7 @@ async function authorizeApiRequest(request) {
 module.exports = {
   SESSION_COOKIE,
   authorizeApiRequest,
+  getRequestUser,
   getUserForSessionToken,
   getSessionTtlMs,
   handleAuthRequest,

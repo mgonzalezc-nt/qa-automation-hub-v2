@@ -77,17 +77,24 @@ defecto, las rutas se resuelven desde la carpeta desde la que se inicia Next.js.
 Se puede definir `QA_HUB_ROOT` para indicar explícitamente esa raíz.
 
 El formulario de generación permite incluir los enlaces del PBI y del QAS de
-origen y añadir enlaces o documentos antes de crear el borrador. Las referencias
-se conservan en PostgreSQL y, al sincronizar el plan, se añaden a la descripción
-de Jira. Los documentos adjuntos se guardan en
-`data/test-plan-attachments/` y su metadata en el Test Plan. Se admiten archivos
-PDF, Office, ODT, CSV, TXT y Markdown de hasta 10 MB cada uno; estos adjuntos se
+origen y añadir enlaces o documentos al Test Plan. En borradores, el editor
+permite regenerar el plan y sus casos con Copilot usando el contenido anterior,
+los adjuntos y las referencias; “Deshacer regeneración” restaura el contenido
+anterior sin eliminar los nuevos documentos. Los planes ya enviados a Jira no
+se pueden regenerar desde el editor. Las referencias se conservan en PostgreSQL
+y, al sincronizar el plan, se añaden a la descripción de Jira. Los documentos
+adjuntos se guardan en `data/test-plan-attachments/` y su metadata en el Test
+Plan. Se admiten archivos PDF, Office, ODT, CSV, TXT y Markdown de hasta 10 MB
+cada uno; el texto de los enlaces no se descarga. DOC, XLS y PPT antiguos deben
+convertirse a DOCX, XLSX, PPTX o PDF para extraer su contenido. Los adjuntos se
 descargan desde QA Forge y no se copian automáticamente a Jira.
 
 ### PostgreSQL local y cuentas de usuario
 
 La aplicación requiere PostgreSQL local para iniciar sesión. Los planes,
-automatizaciones y ejemplos de aprendizaje se guardan en PostgreSQL como JSONB;
+automatizaciones y ejemplos de aprendizaje se guardan en PostgreSQL como JSONB.
+La visibilidad y el orden de las tarjetas del dashboard también se guardan por
+usuario en PostgreSQL y se sincronizan entre sesiones y dispositivos;
 los proyectos, archivos generados y evidencias continúan en `automations/` y
 `data/`. La preparación importa los JSON existentes sin sobrescribir documentos
 que ya estén en la base.
@@ -114,6 +121,8 @@ que ya estén en la base.
    En producción, ejecuta `npm run db:setup` una vez antes de `npm run build`
    y `npm start`. Al terminar el bootstrap, elimina
    `INITIAL_ADMIN_PASSWORD` de `.env.local`; conserva `DATABASE_URL`.
+   Si ya tenías una instalación y actualizas el esquema, vuelve a ejecutar
+   `npm run db:setup` una vez para crear las nuevas tablas.
 4. Inicia sesión en `http://localhost:3000`. Un administrador puede crear,
    desactivar y cambiar el rol de las cuentas desde el control de usuario.
 
